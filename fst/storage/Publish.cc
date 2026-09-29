@@ -378,7 +378,8 @@ static uint32_t GetNumOfKworkerProcs() {
   procps_pids_new(&info, items, 1);
 
   while (struct pids_stack* stack = procps_pids_get(info, PIDS_FETCH_TASKS_ONLY)) {
-    char* cmd = PIDS_VAL(0, str, stack, info);
+    // Avoid PIDS_VAL, whose arity changed across procps-ng 4.x releases
+    char* cmd = stack->head[0].result.str;
 
     if (strstr(cmd, "kworker") == cmd) { ++count; }
   }
