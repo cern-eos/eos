@@ -36,6 +36,7 @@ public:
     const char* pathsKey = "paths";
 
     auto model = std::make_unique<PathsModel>();
+    auto pathValidator = TapeJsonCppValidatorFactory().getPathValidator();
 
     if (root.isMember(pathsKey)) {
       const Json::Value& paths = root[pathsKey];
@@ -47,7 +48,7 @@ public:
         if (!p.isString()) {
           throw JsonValidationException("Each path must be a string");
         }
-        model->addFile(p.asString());
+        model->addFile(getValidatedPath(*pathValidator, p));
       }
       return model;
     }
@@ -61,7 +62,7 @@ public:
         if (!entry.isObject() || !entry.isMember(pathKey) || !entry[pathKey].isString()) {
           throw JsonValidationException("Each file entry must be an object with a string 'path'");
         }
-        model->addFile(entry[pathKey].asString());
+        model->addFile(getValidatedPath(*pathValidator, entry[pathKey]));
       }
       return model;
     }
@@ -95,6 +96,8 @@ public:
     }
 
     auto model = std::make_unique<CreateStageBulkRequestModel>();
+    auto pathValidator = TapeJsonCppValidatorFactory().getPathValidator();
+
     for (const auto& f : files) {
       if (!f.isObject()) {
         throw JsonValidationException("file entry must be an object");
@@ -103,8 +106,9 @@ public:
         throw JsonValidationException("file entry must contain a string 'path'");
       }
 
+      std::string path = getValidatedPath(*pathValidator, f[PATH_KEY_NAME]);
       std::string opaque = buildOpaqueInfo(f);
-      model->addFile(f[PATH_KEY_NAME].asString(), opaque);
+      model->addFile(path, opaque);
     }
 
     return model;
