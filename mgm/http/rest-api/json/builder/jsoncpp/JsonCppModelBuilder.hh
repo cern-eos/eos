@@ -25,11 +25,13 @@
 #define EOS_JSONCPPMODELBUILDER_HH
 
 #include "mgm/Namespace.hh"
+#include "mgm/http/rest-api/exception/Exceptions.hh"
 #include "mgm/http/rest-api/json/builder/JsonModelBuilder.hh"
+#include "mgm/http/rest-api/json/builder/ValidationError.hh"
+#include "mgm/http/rest-api/json/builder/jsoncpp/JsonCppValidator.hh"
 #include <json/json.h>
 #include <sstream>
-#include "mgm/http/rest-api/exception/Exceptions.hh"
-#include "mgm/http/rest-api/json/builder/ValidationError.hh"
+#include <string>
 
 EOSMGMRESTNAMESPACE_BEGIN
 
@@ -62,6 +64,33 @@ protected:
       throw JsonValidationException(oss.str());
     }
   }
+
+  /**
+   * Returns the path held by a JSON value
+   * @param pathValidator the validator of the path
+   * @param path the JsonCpp value holding the path
+   * @throws JsonValidationException if the validator refuses the path
+   */
+  static std::string
+  getValidatedPath(JsonCppValidator& pathValidator, const Json::Value& path)
+  {
+    try {
+      pathValidator.validate(path);
+    } catch (const ValidatorException& ex) {
+      std::string given;
+
+      if (path.isString()) {
+        // what() ends at the first NUL, so the path is echoed up to it
+        const std::string p = path.asString();
+        given = "\"" + p.substr(0, p.find('\0')) + "\"";
+      }
+
+      throw JsonValidationException("Invalid path " + given + ": " + ex.what());
+    }
+
+    return path.asString();
+  }
+
   virtual ~JsonCppModelBuilder() {}
 };
 
