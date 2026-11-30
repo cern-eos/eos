@@ -249,6 +249,104 @@ public:
   }
 
   //--------------------------------------------------------------------------
+  //! Compression never stores a slot smaller than this. Same floor as
+  //! eos::fst::compress::kMinBlockSize.
+  //--------------------------------------------------------------------------
+  static constexpr unsigned long kMinCompressionSlot = 128 * 1024;
+
+  //--------------------------------------------------------------------------
+  //! Slot size used when estimating the on-disk footprint of a compressed
+  //! file. The layout block size is raised to kMinCompressionSlot.
+  //--------------------------------------------------------------------------
+  static unsigned long
+  CompressionSlot(unsigned long layout)
+  {
+    const unsigned long block = GetBlocksize(layout);
+    return block < kMinCompressionSlot ? kMinCompressionSlot : block;
+  }
+
+  //--------------------------------------------------------------------------
+  //! Bytes a compressed file is expected to occupy on a 4 KiB filesystem.
+  //!
+  //! Each slot keeps its payload and a hole. Punching the hole still leaves
+  //! whole 4 KiB blocks, so a 38-byte frame occupies 4096 bytes. The payload
+  //! is spread evenly across slots because only the total is known. Inode and
+  //! xattr blocks are not included.
+  //--------------------------------------------------------------------------
+  static unsigned long long
+  ExpectedDiskSize(unsigned long long logical, unsigned long long payload,
+                   unsigned long slot)
+  {
+    constexpr unsigned long long kFsBlock = 4096;
+
+    if ((logical == 0) || (payload == 0) || (slot == 0)) {
+      return 0;
+    }
+
+    if (payload > logical) {
+      payload = logical;
+    }
+
+    auto round_slot = [&](unsigned long long used) -> unsigned long long {
+      if (used == 0) {
+        return 0;
+      }
+
+      if (used > slot) {
+        used = slot;
+      }
+
+      unsigned long long aligned = ((used + kFsBlock - 1) / kFsBlock) * kFsBlock;
+
+      if (aligned > slot) {
+        aligned = slot;
+      }
+
+      return aligned;
+    };
+
+    auto spread = [&](unsigned long long count,
+                      unsigned long long bytes) -> unsigned long long {
+      if ((count == 0) || (bytes == 0)) {
+        return 0;
+      }
+
+      const unsigned long long base = bytes / count;
+      const unsigned long long extra = bytes % count;
+      return (round_slot(base) * (count - extra)) +
+             (extra ? (round_slot(base + 1) * extra) : 0);
+    };
+
+    const unsigned long long nfull = logical / slot;
+    const unsigned long long tail = logical % slot;
+    unsigned long long payload_full = payload;
+    unsigned long long payload_tail = 0;
+
+    if ((tail != 0) && (nfull != 0)) {
+      const unsigned long long covered = nfull * slot;
+      payload_full = static_cast<unsigned long long>(
+                       (static_cast<unsigned __int128>(payload) * covered) / logical);
+
+      if (payload_full > payload) {
+        payload_full = payload;
+      }
+
+      payload_tail = payload - payload_full;
+
+      if (payload_tail > tail) {
+        payload_full += payload_tail - tail;
+        payload_tail = tail;
+      }
+    } else if (nfull == 0) {
+      payload_full = 0;
+      payload_tail = payload;
+    }
+
+    // A short final slot still consumes a whole filesystem block.
+    return spread(nfull, payload_full) + round_slot(payload_tail);
+  }
+
+  //--------------------------------------------------------------------------
   //! Convert the blocksize enum to bytes
   //--------------------------------------------------------------------------
   static unsigned long

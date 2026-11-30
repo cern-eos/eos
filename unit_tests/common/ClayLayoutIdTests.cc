@@ -53,3 +53,28 @@ TEST(LayoutId, ClayProfilesAreFixed)
   EXPECT_TRUE(LayoutId::IsRain(clay15));
   EXPECT_NEAR(LayoutId::GetSizeFactor(clay15), 18.0 / 15.0, 1e-9);
 }
+
+TEST(LayoutId, ExpectedDiskSizeRoundsEachSlotToAFilesystemBlock)
+{
+  using eos::common::LayoutId;
+  constexpr unsigned long long kLogical = 1048576000ULL;
+  constexpr unsigned long long kPayload = 304000ULL;
+  constexpr unsigned long kSlot = 128 * 1024;
+  // 8000 slots of a 38-byte frame. Each frame keeps one 4 KiB block.
+  EXPECT_EQ(LayoutId::ExpectedDiskSize(kLogical, kPayload, kSlot), 32768000ULL);
+  EXPECT_EQ(LayoutId::CompressionRatio(kLogical, 32768000ULL), "1:32.0");
+  EXPECT_EQ(LayoutId::ExpectedDiskSize(kSlot, kSlot, kSlot),
+            static_cast<unsigned long long>(kSlot));
+  EXPECT_EQ(LayoutId::ExpectedDiskSize(kLogical, 0, kSlot), 0ULL);
+  // 4096 bytes in one slot and 4097 in the other cross a second block.
+  EXPECT_EQ(LayoutId::ExpectedDiskSize(2 * kSlot, 8193, kSlot), 12288ULL);
+  // A short tail still occupies a whole 4 KiB block.
+  EXPECT_EQ(LayoutId::ExpectedDiskSize(100, 50, kSlot), 4096ULL);
+
+  const unsigned long replica4k = LayoutId::GetId(
+                                    LayoutId::kReplica, LayoutId::kAdler, 2, LayoutId::k4k);
+  EXPECT_EQ(LayoutId::CompressionSlot(replica4k), kSlot);
+  const unsigned long replica512k = LayoutId::GetId(
+                                      LayoutId::kReplica, LayoutId::kAdler, 2, LayoutId::k512k);
+  EXPECT_EQ(LayoutId::CompressionSlot(replica512k), 512ul * 1024);
+}
