@@ -39,3 +39,71 @@ P0-P5 scale of "Debug And Ticket Priorities" there.
 - Severity: P4 (wrong error output: the plugin reports the wrong reason; the
   fallback works and nothing persists).
 - Blocks the task: no (follow-up of MR !522, EOS-6676).
+
+## `taperestapi.stage=off` no longer disables staging
+
+- File: `mgm/http/rest-api/config/tape/TapeRestApiConfig.cc:106`
+  (`isStageEnabled`, no caller), set by `mgm/proc/admin/SpaceCmd.cc:1782-1811`
+  (`SpaceCmd::TapeRestApiStageSubcmd`).
+- Symptom: `eos space config default taperestapi.stage=off` is stored and
+  reported, but `POST /api/v1/stage/` still accepts stage requests.
+  `StageController::handleRequest`, which answered "not implemented" when the
+  switch was off, was the only caller of `isStageEnabled()`; 158b54e2d removed
+  it with the controller.
+- Evidence: `git show 158b54e2d` shows the removed check; `grep -rn
+  'isStageEnabled()'` now only finds its definition and declaration. Not
+  reproduced on an instance.
+- Severity: P4 (an operator switch that has no effect; no data or metadata
+  damage).
+- Blocks the task: no (found while planning EOS-6713).
+
+## The tape REST handler unit tests keep a dangling config pointer
+
+- File: `unit_tests/mgm/http/rest-api/tape/RestApiTest.cc:72-150`,
+  `mgm/http/rest-api/handler/tape/TapeRestHandler.cc:50`.
+- Symptom: the tests build `TapeRestHandler(createConfig(...).get())`. The
+  `unique_ptr` returned by `createConfig` is a temporary destroyed at the end
+  of that statement, while the handler keeps the raw pointer in
+  `mTapeRestApiConfig`. `handleRequest` doesn't read the config today, so the
+  tests pass; any code that reads it during `handleRequest` would make them
+  undefined behaviour.
+- Evidence: code reading.
+- Severity: P5 (tests only, no failure today).
+- Blocks the task: no (found while planning EOS-6713).
+
+## The tape REST test requests keep a dangling body size pointer
+
+- File: `unit_tests/mgm/http/rest-api/tape/RestApiTestSupport.hh:38-47`
+  (`createHttpRequest`), `common/http/HttpRequest.cc:47` and `:62`.
+- Symptom: `createHttpRequest` passes `&dataSize`, the address of a local
+  variable, to the `HttpRequest` constructor, which keeps the pointer in
+  `mRequestBodySize`. The local is gone when the function returns, so
+  `GetBodySize()` on the returned request reads a dangling pointer. No tape
+  REST code calls `GetBodySize()` today, so the tests pass; a handler that
+  reads it would make them undefined behaviour.
+- Evidence: code reading (review of !590, 2026-11-27).
+- Severity: P5 (tests only, no failure today).
+- Blocks the task: no (found while reviewing EOS-6730).
+
+## A tape REST delete fails on a stage request with a missing file
+
+- File: `mgm/http/rest-api/business/tape/TapeRestApiBusiness.cc:218-263`
+  (`TapeRestApiBusiness::deleteStageBulkRequest`),
+  `mgm/bulk-request/prepare/manager/PrepareManager.cc:505-521` (`doPrepare`,
+  end of the cancel and release path).
+- Symptom: `DELETE /api/v1/stage/{id}` answers 500 and keeps the request when
+  one of its files does not exist, e.g. a stage request accepted with a
+  per-file "does not exist" error. The delete cancels every file of the request
+  with a plain `PrepareManager`, whose `ignorePrepareFailures()` is false, so
+  one missing file fails the whole cancel, and the request is only removed
+  after a successful cancel. The request stays in
+  `/proc/tape-rest-api/bulkrequests/stage` until an operator removes it.
+  `POST stage/{id}/cancel` is not affected: it skips the files that have an
+  error and uses the `BulkRequestPrepareManager`.
+- Evidence: reproduced on 2026-11-24 on the dev VM with `tapejwt` (EOS-6721
+  red run): a stage of `$dir/in/missing` with an in-scope token got 201 and a
+  new entry, and the cleanup's `DELETE stage/<id>` got
+  `HTTP 500`. The test now creates the file before its cleanup.
+- Severity: P4 (wrong error and an undeletable request through the API; no
+  data or namespace damage, an operator can remove the entry).
+- Blocks the task: no (EOS-6721; worked around in the instance test).
