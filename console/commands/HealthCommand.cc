@@ -23,6 +23,7 @@
 
 #include "HealthCommand.hh"
 #include "common/Statistics.hh"
+#include "common/StringConversion.hh"
 #include "common/StringTokenizer.hh"
 #include "common/StringUtils.hh"
 #include "console/ConsoleColor.hh"
@@ -30,6 +31,62 @@
 #include "console/commands/helpers/FsHelper.hh"
 #include "console/commands/helpers/NodeHelper.hh"
 #include <algorithm>
+#include <json/json.h>
+
+namespace {
+//------------------------------------------------------------------------------
+// Global options for the internal "ls -m" calls: these parse -m lines, so
+// they must not get JSON
+//------------------------------------------------------------------------------
+GlobalOptions
+TextOptions()
+{
+  GlobalOptions opts = gGlobalOpts;
+  opts.mJsonFormat = false;
+  return opts;
+}
+
+//------------------------------------------------------------------------------
+// Convert the -m output lines to the JSON frame of the other commands
+//------------------------------------------------------------------------------
+std::string
+MonitoringToJson(const std::string& out)
+{
+  Json::Value json;
+  json["errormsg"] = "";
+  json["retc"] = "0";
+  json["result"] = Json::arrayValue;
+  std::istringstream iss(out);
+  std::string line;
+
+  while (std::getline(iss, line)) {
+    std::map<std::string, std::string> kv;
+
+    eos::common::StringConversion::GetKeyValueMap(line.c_str(), kv, "=", " ");
+
+    if (kv.empty()) {
+      continue;
+    }
+
+    Json::Value entry;
+
+    for (const auto& [key, val] : kv) {
+      char* end = nullptr;
+      const long long num = strtoll(val.c_str(), &end, 10);
+
+      if (!val.empty() && (*end == '\0')) {
+        entry[key] = static_cast<Json::Int64>(num);
+      } else {
+        entry[key] = val;
+      }
+    }
+
+    json["result"].append(entry);
+  }
+
+  return Json::writeString(Json::StreamWriterBuilder(), json);
+}
+} // namespace
 
 std::string HealthCommand::GetValueWrapper::GetValue(const std::string& key)
 {
@@ -490,7 +547,7 @@ void HealthCommand::PlacementContentionCheck()
 
 void HealthCommand::GetGroupsInfo()
 {
-  FsHelper fs(gGlobalOpts);
+  FsHelper fs(TextOptions());
   fs.ParseCommand("ls -m");
 
   if (fs.ExecuteWithoutPrint() != 0) {
@@ -544,7 +601,7 @@ void HealthCommand::GetGroupsInfo()
 void HealthCommand::AllCheck()
 {
   // run node ls -m once - avoid to run commands several times
-  NodeHelper node_cmd(gGlobalOpts);
+  NodeHelper node_cmd(TextOptions());
   node_cmd.ParseCommand("ls -m");
 
   if (node_cmd.ExecuteWithoutPrint()) {
@@ -624,6 +681,7 @@ HealthCommand::ParseCommand()
 void HealthCommand::Execute()
 {
   ParseCommand();
+  m_monitoring |= gGlobalOpts.mJsonFormat;
   m_consoleColorPolicy = true;
   m_dont_color = m_monitoring || !eos::console::ColorEnabled(STDOUT_FILENO);
   GetGroupsInfo();
@@ -632,7 +690,7 @@ void HealthCommand::Execute()
     // ---------------------------------------------------
     // run node ls -m once
     // avoid to run commands several times
-    NodeHelper node_cmd(gGlobalOpts);
+    NodeHelper node_cmd(TextOptions());
     node_cmd.ParseCommand("ls -m");
 
     if (node_cmd.ExecuteWithoutPrint()) {
@@ -656,7 +714,11 @@ void HealthCommand::Execute()
     AllCheck();
   }
 
-  std::cout << m_output.str();
+  if (gGlobalOpts.mJsonFormat) {
+    std::cout << MonitoringToJson(m_output.str()) << std::endl;
+  } else {
+    std::cout << m_output.str();
+  }
 }
 
 void HealthCommand::Execute(std::string& out)
@@ -671,7 +733,7 @@ void HealthCommand::Execute(std::string& out)
     AllCheck();
   } else if (m_section == "nodes") {
     // run node ls -m once - avoid to run commands several times
-    NodeHelper node_cmd(gGlobalOpts);
+    NodeHelper node_cmd(TextOptions());
     node_cmd.ParseCommand("ls -m");
 
     if (node_cmd.ExecuteWithoutPrint()) {
