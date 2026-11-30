@@ -22,16 +22,17 @@
 ************************************************************************/
 
 #include "FsCmd.hh"
-#include "mgm/fsview/FsView.hh"
-#include "mgm/proc/proc_fs.hh"
-#include "mgm/ofs/XrdMgmOfs.hh"
-#include "mgm/stat/Stat.hh"
-#include "mgm/placement/FsScheduler.hh"
 #include "common/LayoutId.hh"
+#include "mgm/fsview/FsView.hh"
+#include "mgm/ofs/XrdMgmOfs.hh"
+#include "mgm/placement/FsScheduler.hh"
+#include "mgm/proc/proc_fs.hh"
+#include "mgm/stat/Stat.hh"
+#include "namespace/Prefetcher.hh"
 #include "namespace/interface/IFsView.hh"
 #include "namespace/interface/IView.hh"
-#include "namespace/Prefetcher.hh"
 #include <XrdOuc/XrdOucTokenizer.hh>
+#include <json/json.h>
 #include <unordered_set>
 
 EOSMGMNAMESPACE_BEGIN
@@ -299,6 +300,21 @@ FsCmd::DropGhosts(const eos::console::FsProto::DropGhostsProto& drop_ghosts)
   return mRetc;
 }
 
+namespace {
+//------------------------------------------------------------------------------
+// Put the result in the JSON frame of the other commands
+//------------------------------------------------------------------------------
+std::string
+JsonFrame(const Json::Value& result, const std::string& err, int rc)
+{
+  Json::Value json;
+  json["errormsg"] = err;
+  json["retc"] = std::to_string(rc);
+  json["result"] = result;
+  return SSTR(json);
+}
+} // namespace
+
 //------------------------------------------------------------------------------
 // Dumpmd subcommand
 //------------------------------------------------------------------------------
@@ -345,6 +361,33 @@ FsCmd::DumpMd(const eos::console::FsProto::DumpMdProto& dumpmd_proto)
 
   mOut = out.c_str() != nullptr ? out.c_str() : "";
   mErr = err.c_str() != nullptr ? err.c_str() : "";
+
+  if (WantsJsonOutput()) {
+    // Lines are "k=v&k=v" or "k=v k=v", with sealed paths. Keep the values as
+    // strings: fxid and checksum are hex.
+    Json::Value result = Json::arrayValue;
+    std::istringstream lines(mOut);
+    std::string line, kv;
+
+    while (std::getline(lines, line)) {
+      std::replace(line.begin(), line.end(), '&', ' ');
+      std::istringstream tokens(line);
+      Json::Value entry;
+
+      while (tokens >> kv) {
+        const size_t pos = kv.find('=');
+
+        if (pos != std::string::npos) {
+          entry[kv.substr(0, pos)] = kv.substr(pos + 1);
+        }
+      }
+
+      result.append(entry);
+    }
+
+    mOut = JsonFrame(result, mErr, mRetc);
+  }
+
   return mRetc;
 }
 
@@ -504,6 +547,7 @@ int
 FsCmd::Status(const eos::console::FsProto::StatusProto& statusProto)
 {
   std::ostringstream outStream, errStream;
+  Json::Value json_fs;
 
   if ((mVid.uid == 0) || (mVid.prot == "sss")) {
     eos::common::FileSystem::fsid_t fsid = 0;
@@ -567,9 +611,10 @@ FsCmd::Status(const eos::console::FsProto::StatusProto& statusProto)
 
         for (auto& key : keylist) {
           char line[1024];
-          snprintf(line, sizeof(line) - 1, "%-32s := %s\n", key.c_str(),
-                   fs->GetString(key.c_str()).c_str());
+          const std::string value = fs->GetString(key.c_str());
+          snprintf(line, sizeof(line) - 1, "%-32s := %s\n", key.c_str(), value.c_str());
           outStream << line;
+          json_fs[key] = value;
         }
       } else {
         errStream << "error: cannot find filesystem - no filesystem with fsid=";
@@ -710,9 +755,30 @@ FsCmd::Status(const eos::console::FsProto::StatusProto& statusProto)
                  eos::common::StringConversion::GetSizeString(sizestring, nfids_todelete));
         outStream << line;
         outStream << dotted_line.c_str();
+        Json::Value& risk = json_fs["risk"];
+        risk["files"] = (Json::UInt64)nfids;
+        risk["healthy"] = (Json::UInt64)nfids_healthy;
+        risk["atrisk"] = (Json::UInt64)nfids_risky;
+        risk["inaccessible"] = (Json::UInt64)nfids_inaccessible;
+        risk["pending-deletion"] = (Json::UInt64)nfids_todelete;
 
         if (listfile) {
           outStream << filelisting;
+          // Lines are "status=<s> path=<p>"
+          std::istringstream iss(filelisting.c_str());
+          std::string line;
+          risk["filelist"] = Json::arrayValue;
+
+          while (std::getline(iss, line)) {
+            const size_t pos = line.find(" path=");
+
+            if ((line.find("status=") == 0) && (pos != std::string::npos)) {
+              Json::Value entry;
+              entry["status"] = line.substr(7, line.find(' ') - 7);
+              entry["path"] = line.substr(pos + 6);
+              risk["filelist"].append(entry);
+            }
+          }
         }
       } catch (eos::MDException& e) {
         errno = e.getErrno();
@@ -730,6 +796,13 @@ FsCmd::Status(const eos::console::FsProto::StatusProto& statusProto)
 
   mOut = outStream.str();
   mErr = errStream.str();
+
+  if (WantsJsonOutput()) {
+    Json::Value result = Json::arrayValue;
+    result.append(json_fs);
+    mOut = JsonFrame(result, mErr, mRetc);
+  }
+
   return mRetc;
 }
 
