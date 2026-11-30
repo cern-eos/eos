@@ -131,6 +131,7 @@ set(MGM_UT_SRCS
   mgm/http/rest-api/tape/RestApiManagerTest.cc
   mgm/utils/AttrHelperTests.cc
   mgm/PolicyTests.cc
+  namespace/CPotentialTests.cc
   mgm/RecycleTests.cc
   mgm/RecyclePolicyTests.cc
   mgm/IoPressureTests.cc

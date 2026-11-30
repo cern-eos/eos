@@ -189,13 +189,24 @@ public:
   void setCSize(uint64_t size) override;
 
   //----------------------------------------------------------------------------
-  //! Compression potential in percent, 0-100.
+  //! True once a scanner report has been stored.
+  //----------------------------------------------------------------------------
+  inline bool
+  hasCPotential() const override
+  {
+    return this->runReadOp([this]() {
+      return CPotentialIsMeasured(mFile.cpotential());
+    });
+  }
+
+  //----------------------------------------------------------------------------
+  //! Measured compression potential in percent, or 0 when not measured.
   //----------------------------------------------------------------------------
   inline uint32_t
   getCPotential() const override
   {
     return this->runReadOp([this]() {
-      return mFile.cpotential();
+      return DecodeCPotential(mFile.cpotential());
     });
   }
 
