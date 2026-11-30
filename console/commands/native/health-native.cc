@@ -5,6 +5,7 @@
 #include "console/CommandFramework.hh"
 #include "console/ConsoleCommandHelp.hh"
 #include "console/commands/HealthCommand.hh"
+#include <iostream>
 #include <memory>
 #include <sstream>
 
@@ -56,8 +57,18 @@ public:
       return 0;
     }
     ::HealthCommand cmd(joined.c_str());
-    cmd.Execute();
-    global_retc = 0;
+
+    try {
+      cmd.Execute();
+      global_retc = 0;
+    } catch (const std::string& err) {
+      std::cerr << "error: " << err << std::endl;
+      global_retc = EINVAL;
+    } catch (const std::exception& e) {
+      std::cerr << "error: " << e.what() << std::endl;
+      global_retc = EINVAL;
+    }
+
     return 0;
   }
   void
