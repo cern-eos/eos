@@ -424,7 +424,9 @@ ProcCommand::FileInfo(const char* path)
               }
             }
 
-            out << "potential: " << fmd_copy->getCPotential() << "%" << std::endl;
+            out << "potential: " << eos::FormatCPotential(
+                  fmd_copy->hasCPotential(), fmd_copy->getCPotential(),
+                  fmd_copy->getCSize() != 0, true) << std::endl;
           }
 
           if ((option.find("-checksum")) != STR_NPOS) {
@@ -496,7 +498,9 @@ ProcCommand::FileInfo(const char* path)
               out << std::endl;
             }
 
-            label("CPot") << fmd_copy->getCPotential() << "%" << std::endl;
+            label("CPot") << eos::FormatCPotential(
+                            fmd_copy->hasCPotential(), fmd_copy->getCPotential(),
+                            fmd_copy->getCSize() != 0, true) << std::endl;
             label("RBytes") << io.rbytes << std::endl;
             label("Rbc") << io.rbc << std::endl;
             label("UBytes") << io.ubytes << std::endl;
@@ -590,7 +594,9 @@ ProcCommand::FileInfo(const char* path)
               }
             }
 
-            out << " cpotential=" << fmd_copy->getCPotential();
+            out << " cpotential=" << eos::FormatCPotential(
+                fmd_copy->hasCPotential(), fmd_copy->getCPotential(),
+                fmd_copy->getCSize() != 0, false);
 
             out << " total-rbytes=" << io.rbytes
                 << " total-rbc=" << io.rbc
@@ -1053,7 +1059,12 @@ ProcCommand::FileJSON(uint64_t fid, Json::Value* ret_json)
       }
     }
 
-    json["cpotential"] = fmd_copy->getCPotential();
+    if (!fmd_copy->hasCPotential() && !fmd_copy->getCSize()) {
+      json["cpotential"] = "-";
+    } else {
+      json["cpotential"] = fmd_copy->hasCPotential() ? fmd_copy->getCPotential()
+                           : 0;
+    }
 
     const eos::FileIoTotals io = ShownFileIo(*fmd_copy);
     json["total-rbytes"] = (Json::Value::UInt64) io.rbytes;

@@ -39,6 +39,53 @@
 
 EOSNSNAMESPACE_BEGIN
 
+//----------------------------------------------------------------------------
+//! Stored compression potential. Zero means the scanner has not reported one.
+//! A report is stored as kCPotentialMeasured + percent, so a measured 0% is
+//! not the same value as a file that has not been scanned.
+//----------------------------------------------------------------------------
+constexpr uint32_t kCPotentialMeasured = 256;
+
+inline bool
+CPotentialIsMeasured(uint32_t stored)
+{
+  return (stored >= kCPotentialMeasured) &&
+         (stored <= (kCPotentialMeasured + 100));
+}
+
+inline uint32_t
+EncodeCPotential(uint32_t percent)
+{
+  return percent > 100 ? 0 : kCPotentialMeasured + percent;
+}
+
+inline uint32_t
+DecodeCPotential(uint32_t stored)
+{
+  return CPotentialIsMeasured(stored) ? stored - kCPotentialMeasured : 0;
+}
+
+//----------------------------------------------------------------------------
+//! Text for file info. An already compressed file that has not been measured
+//! is shown as 0: its stored bytes are the compressed image.
+//----------------------------------------------------------------------------
+inline std::string
+FormatCPotential(bool measured, uint32_t percent, bool compressed,
+                 bool with_percent)
+{
+  if (!measured && !compressed) {
+    return "-";
+  }
+
+  std::string text = std::to_string(measured ? percent : 0);
+
+  if (with_percent) {
+    text += '%';
+  }
+
+  return text;
+}
+
 class IFileMDSvc;
 
 //------------------------------------------------------------------------------
@@ -195,12 +242,19 @@ public:
   virtual void setCSize(uint64_t size) = 0;
 
   //----------------------------------------------------------------------------
-  //! Compression potential in percent, 0-100, measured by the FST scanner.
+  //! True once the scanner has stored a compression potential.
+  //----------------------------------------------------------------------------
+  virtual bool hasCPotential() const = 0;
+
+  //----------------------------------------------------------------------------
+  //! Compression potential in percent, 0-100. Zero when it has not been
+  //! measured; use hasCPotential() to tell that apart from a measured 0%.
   //----------------------------------------------------------------------------
   virtual uint32_t getCPotential() const = 0;
 
   //----------------------------------------------------------------------------
   //! Record the compression potential measured from the file's byte entropy.
+  //! @param potential percent, 0-100
   //----------------------------------------------------------------------------
   virtual void setCPotential(uint32_t potential) = 0;
 

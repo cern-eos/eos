@@ -258,7 +258,9 @@ QuarkFileMD::getEnv(std::string& env, bool escapeAnd)
         << "&mtime=" << mtime.tv_sec << "&mtime_ns=" << mtime.tv_nsec
         << "&size=" << mFile.size()
         << "&csize=" << mFile.csize()
-        << "&cpotential=" << mFile.cpotential()
+        << "&cpotential=" << FormatCPotential(CPotentialIsMeasured(mFile.cpotential()),
+                                              DecodeCPotential(mFile.cpotential()),
+                                              mFile.csize() != 0, false)
         << "&total-rbytes=" << mFile.total_rbytes()
         << "&total-rbc=" << mFile.total_rbc()
         << "&total-ubytes=" << mFile.total_ubytes()
@@ -396,8 +398,13 @@ QuarkFileMD::setCSize(uint64_t size)
 void
 QuarkFileMD::setCPotential(uint32_t potential)
 {
-  runWriteOp([this, potential]() {
-    mFile.set_cpotential(potential);
+  if (potential > 100) {
+    return;
+  }
+
+  const uint32_t stored = EncodeCPotential(potential);
+  runWriteOp([this, stored]() {
+    mFile.set_cpotential(stored);
   });
 }
 
