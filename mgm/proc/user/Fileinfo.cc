@@ -35,7 +35,6 @@
 #include "mgm/stat/Stat.hh"
 #include "namespace/Prefetcher.hh"
 #include "namespace/Resolver.hh"
-#include "namespace/interface/ContainerIterators.hh"
 #include "namespace/interface/IFileMDSvc.hh"
 #include "namespace/interface/IView.hh"
 #include "namespace/utils/Attributes.hh"
@@ -1246,7 +1245,7 @@ ProcCommand::FileJSON(uint64_t fid, Json::Value* ret_json)
 // Get directory info in JSON format
 //------------------------------------------------------------------------------
 int
-ProcCommand::DirJSON(uint64_t fid, Json::Value* ret_json, bool with_children)
+ProcCommand::DirJSON(uint64_t fid, Json::Value* ret_json)
 {
   eos::IFileMD::ctime_t ctime;
   eos::IFileMD::ctime_t mtime;
@@ -1315,37 +1314,9 @@ ProcCommand::DirJSON(uint64_t fid, Json::Value* ret_json, bool with_children)
     json["pid"] = (Json::Value::UInt64) cmd->getParentId();
     json["nndirectories"] = (int)cmd->getNumContainers();
     json["nfiles"] = (int)cmd->getNumFiles();
-    Json::Value chld;
     std::shared_ptr<eos::IContainerMD> cmd_copy(cmd->clone());
-
-    // Copying the child maps is only worth it if we report on the children
-    if (with_children) {
-      cmd_copy->InheritChildren(*(cmd.get()));
-    }
-
     cmdLock.reset();
     cmd.reset();
-
-    if (with_children) {
-      if (!ret_json) {
-        for (auto it = FileMapIterator(cmd_copy); it.valid(); it.next()) {
-          Json::Value fjson;
-          FileJSON(it.value(), &fjson);
-          chld.append(fjson);
-        }
-
-        // Loop through all subcontainers
-        for (auto dit = ContainerMapIterator(cmd_copy); dit.valid(); dit.next()) {
-          Json::Value djson;
-          DirJSON(dit.value(), &djson);
-          chld.append(djson);
-        }
-      }
-
-      if ((cmd_copy->getNumFiles() + cmd_copy->getNumContainers()) != 0) {
-        json["children"] = chld;
-      }
-    }
 
     Json::Value jsonxattr;
 
