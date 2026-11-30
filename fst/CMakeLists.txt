@@ -271,7 +271,10 @@ if(NOT CLIENT)
 #-------------------------------------------------------------------------------
 # EosFstOss library
 #-------------------------------------------------------------------------------
-add_library(EosFstOss MODULE
+# SHARED, not MODULE: libXrdEosFst needs EosFstSS from this library, and the
+# osslib dlopen must see that same pointer. A module cannot be linked, and a
+# static copy would leave the FST plugin's pointer unset.
+add_library(EosFstOss SHARED
   EosFstOss.cc EosFstOss.hh
   EosFstOssFile.cc EosFstOssFile.hh
   checksum/CheckSum.cc checksum/CheckSum.hh
