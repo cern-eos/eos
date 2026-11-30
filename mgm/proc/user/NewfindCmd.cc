@@ -2029,10 +2029,8 @@ NewfindCmd::PrintFileInfoJson(std::ostream& ss, ProcCommand& cmd,
 
   Json::Value json;
 
-  // find reports every child as an entry of its own, so a directory entry must
-  // not collect the fileinfo of its children as well
   if (find_obj.isdir) {
-    cmd.DirJSON(id, &json, false);
+    cmd.DirJSON(id, &json);
   } else {
     cmd.FileJSON(id, &json);
   }
