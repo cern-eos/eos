@@ -44,7 +44,7 @@ ProcCommand::GeoSched()
       bool bprm = (mSubCmd == "showparam");
       bool bst = (mSubCmd == "showstate");
       bool useColors = false;
-      bool monitoring = pOpaque->Get("mgm.monitoring");
+      bool monitoring = pOpaque->Get("mgm.monitoring") || mJsonFormat;
 
       if (pOpaque->Get("mgm.usecolors")) {
         useColors = (bool)XrdOucString(pOpaque->Get("mgm.usecolors")).atoi();
@@ -117,7 +117,7 @@ ProcCommand::GeoSched()
     if (mSubCmd.beginswith("access")) {
       XrdOucString geotag = pOpaque->Get("mgm.geotag");
       XrdOucString geotag_list = pOpaque->Get("mgm.geotaglist");
-      bool monitoring = pOpaque->Get("mgm.monitoring");
+      bool monitoring = pOpaque->Get("mgm.monitoring") || mJsonFormat;
 
       if (mSubCmd == "accesssetdirect") {
         gOFS->mGeoTreeEngine->setAccessGeotagMapping(&stdOut, geotag.c_str(),
