@@ -311,7 +311,7 @@ ConvertCmd::ListSubcmd(const eos::console::ConvertProto_ListProto& list,
   auto pending = gOFS->mConverterEngine->GetPendingJobs();
 
   if (pending.empty()) {
-    reply.set_std_out("info: no pending conversions");
+    reply.set_std_out(json ? "{}" : "info: no pending conversions");
     return;
   }
 
