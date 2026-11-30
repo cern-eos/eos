@@ -411,7 +411,8 @@ add_library(XrdEosFst-${XRDPLUGIN_SOVERSION} MODULE
 target_link_libraries(XrdEosFst-${XRDPLUGIN_SOVERSION} PRIVATE
   XrdEosFst-Objects
   EosConsoleHelpers-Objects
-  XROOTD::SSI)
+  XROOTD::SSI
+  EosFstOss)
 
 target_compile_definitions(XrdEosFst-${XRDPLUGIN_SOVERSION} PUBLIC
   -DDAEMONUID=${DAEMONUID} -DDAEMONGID=${DAEMONGID})
