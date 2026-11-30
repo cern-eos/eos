@@ -433,6 +433,11 @@ target_link_libraries(XrdEosMgm-${XRDPLUGIN_SOVERSION} PUBLIC
   XROOTD::POSIX
   EosCommon
   EosNsCommon)
+if(EOS_HAVE_XIO)
+  # rclone in the console objects constructs eos::fst::XioIo. A shared
+  # module link leaves that symbol unresolved until xrootd dlopens it.
+  target_link_libraries(XrdEosMgm-${XRDPLUGIN_SOVERSION} PUBLIC EosFstIo)
+endif()
 
 install(TARGETS XrdEosMgm-${XRDPLUGIN_SOVERSION}
   LIBRARY DESTINATION ${CMAKE_INSTALL_FULL_LIBDIR}
