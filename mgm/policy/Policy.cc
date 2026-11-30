@@ -256,21 +256,23 @@ Policy::GetLayoutAndSpace(const char* path,
       eos_static_debug("sys.forced.space in %s", path);
     }
 
-    // Check if the given space is under the nominal value, otherwise loop
-    // through
-    // altspaces and take the first having capacity
+    // Spill only when the selected space is over its nominal size. Take the
+    // first alternative that still has capacity; if none does, keep the
+    // original space and let placement fail.
+    // uid 0 never spills: UnderNominalQuota() reports root as under quota,
+    // the same bypass Quota::FilePlacement applies at placement time.
     if (rw) {
       std::vector<std::string> alt_spaces;
       std::string altspaces_key = "policy.altspaces";
 
       if (auto kv = spacepolicies.find(altspaces_key);
           kv != spacepolicies.end() && (!kv->second.empty())) {
-        if (FsView::gFsView.UnderNominalQuota(space, (vid.uid == 0))) {
+        if (!FsView::gFsView.UnderNominalQuota(space, (vid.uid == 0))) {
           eos::common::StringConversion::Tokenize(kv->second, alt_spaces, ",");
 
           for (auto aspace : alt_spaces) {
             if (FsView::gFsView.UnderNominalQuota(aspace, (vid.uid == 0))) {
-              eos_static_info("msg=\"space '%s' is under nominal quota - "
+              eos_static_info("msg=\"space '%s' is over nominal quota - "
                               "selected alternative space '%s'",
                               space.c_str(), aspace.c_str());
               space = aspace;
