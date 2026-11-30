@@ -619,6 +619,7 @@ FsCmd::Status(const eos::console::FsProto::StatusProto& statusProto)
       } else {
         errStream << "error: cannot find filesystem - no filesystem with fsid=";
         errStream << fsid;
+        mErr = errStream.str();
         mRetc = ENOENT;
         return mRetc;
       }
