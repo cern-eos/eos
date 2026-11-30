@@ -422,6 +422,20 @@ ProcCommand::FileInfo(const char* path)
               if (!ratio.empty()) {
                 out << "ratio:  " << ratio << std::endl;
               }
+
+              const unsigned long long dsize = LayoutId::ExpectedDiskSize(
+                                                  fmd_copy->getSize(), fmd_copy->getCSize(),
+                                                  LayoutId::CompressionSlot(lid));
+              const std::string eratio = LayoutId::CompressionRatio(
+                                            fmd_copy->getSize(), dsize);
+
+              if (dsize) {
+                out << "dsize:  " << dsize << std::endl;
+
+                if (!eratio.empty()) {
+                  out << "eratio: " << eratio << std::endl;
+                }
+              }
             }
 
             out << "potential: " << eos::FormatCPotential(
@@ -496,6 +510,21 @@ ProcCommand::FileInfo(const char* path)
               }
 
               out << std::endl;
+              const unsigned long long dsize = LayoutId::ExpectedDiskSize(
+                                                  fmd_copy->getSize(), fmd_copy->getCSize(),
+                                                  LayoutId::CompressionSlot(lid));
+              const std::string eratio = LayoutId::CompressionRatio(
+                                            fmd_copy->getSize(), dsize);
+
+              if (dsize) {
+                label("DSize") << dsize;
+
+                if (!eratio.empty()) {
+                  out << " ERatio: " << eratio;
+                }
+
+                out << std::endl;
+              }
             }
 
             label("CPot") << eos::FormatCPotential(
@@ -591,6 +620,20 @@ ProcCommand::FileInfo(const char* path)
 
               if (!ratio.empty()) {
                 out << " ratio=" << ratio;
+              }
+
+              const unsigned long long dsize = LayoutId::ExpectedDiskSize(
+                                                  fmd_copy->getSize(), fmd_copy->getCSize(),
+                                                  LayoutId::CompressionSlot(lid));
+              const std::string eratio = LayoutId::CompressionRatio(
+                                            fmd_copy->getSize(), dsize);
+
+              if (dsize) {
+                out << " dsize=" << dsize;
+
+                if (!eratio.empty()) {
+                  out << " eratio=" << eratio;
+                }
               }
             }
 
@@ -1056,6 +1099,20 @@ ProcCommand::FileJSON(uint64_t fid, Json::Value* ret_json)
 
       if (!ratio.empty()) {
         json["ratio"] = ratio;
+      }
+
+      const unsigned long long dsize = LayoutId::ExpectedDiskSize(
+                                          fmd_copy->getSize(), fmd_copy->getCSize(),
+                                          LayoutId::CompressionSlot(fmd_copy->getLayoutId()));
+      const std::string eratio = LayoutId::CompressionRatio(fmd_copy->getSize(),
+                                 dsize);
+
+      if (dsize) {
+        json["dsize"] = (Json::Value::UInt64) dsize;
+
+        if (!eratio.empty()) {
+          json["eratio"] = eratio;
+        }
       }
     }
 
