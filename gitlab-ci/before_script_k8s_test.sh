@@ -23,7 +23,17 @@ if [[ ${EOS_MGM_ENABLE_TAPE_REST:-0} == 1 ]]; then
         grep -qxF "$setting" /etc/xrd.cf.mgm ||
           printf '%s\n' "$setting" >> /etc/xrd.cf.mgm
       done
-      # WLCG tokens of the issuer that "eos-tape-rest-token-test -S" serves.
+    fi
+EOF
+fi
+
+if [[ ${EOS_MGM_ENABLE_WLCG_TOKENS:-0} == 1 ]]; then
+  # Appended to the same configure.sh as the tape REST settings above.
+  cat >> eos-on-k8s/templates/configmap.template.yaml <<'EOF'
+
+    if [[ $(hostname -s) == eos-mgm1 ]]; then
+      # WLCG tokens of the issuer that the token tests serve themselves, e.g.
+      # "eos-tape-rest-token-test -S".
       # Unconditional: a missing library must fail the job, not skip the test.
       grep -q '^mgmofs\.macaroonslib .*libXrdAccSciTokens' /etc/xrd.cf.mgm ||
         sed -i '/^mgmofs\.macaroonslib /s/$/ libXrdAccSciTokens.so/' /etc/xrd.cf.mgm
