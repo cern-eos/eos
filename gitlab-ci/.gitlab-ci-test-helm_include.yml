@@ -115,6 +115,10 @@
       export KUBECONFIG=$K8S_CONFIG # get access configs for the cluster
       export K8S_NAMESPACE=$(echo ${CI_JOB_NAME}-${CI_JOB_ID}-${CI_PIPELINE_ID} | tr '_' '-' | tr '[:upper:]' '[:lower:]')
       ./eos-on-k8s/collect_logs.sh ${K8S_NAMESPACE} eos-logs-${CI_JOB_ID} || true
+      mkdir -p eos-logs-${CI_JOB_ID}/eos-instance-test
+      for log in test-output.log test-result.log; do
+        kubectl cp ${K8S_NAMESPACE}/eos-mgm-0:/tmp/eos-instance-test/${log} eos-logs-${CI_JOB_ID}/eos-instance-test/${log} || true
+      done
       helm uninstall eos-client1 --namespace $K8S_NAMESPACE || true
       helm uninstall eos --namespace $K8S_NAMESPACE || true
       helm uninstall kuberos --namespace $K8S_NAMESPACE || true

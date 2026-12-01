@@ -41,6 +41,11 @@ import json, os, sys
 args = sys.argv[1:]
 with open(os.environ['MOCK_CALLS'], 'a') as output:
     output.write(json.dumps(['kubectl'] + args) + '\\n')
+if 'get' in args and 'pods' in args and any('items[0]' in arg for arg in args):
+    if os.environ.get('MOCK_PODS_EXIT'):
+        sys.exit(int(os.environ['MOCK_PODS_EXIT']))
+    print(os.environ.get('MOCK_FIRST_POD', 'unready-pod'), end='')
+    sys.exit(0)
 if args[:2] == ['get', 'pods']:
     if os.environ.get('MOCK_PODS_EXIT'):
         sys.exit(int(os.environ['MOCK_PODS_EXIT']))
@@ -225,6 +230,51 @@ sys.exit(int(os.environ.get('FIXTURE_TEST_EXIT', '0')))
         self.assertEqual(result.returncode, 2)
         result = self.shell('poll_until 1')
         self.assertEqual(result.returncode, 2)
+
+    def test_instance_test_logs_are_copied_into_the_artifacts(self):
+        logs = ("test-output.log", "test-result.log")
+        # The MGM pod is unready when the MGM crashed, its logs are still wanted
+        result = self.shell('collect_instance_test_logs eos-mgm1 eos-logs-71/')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.root / "eos-logs-71" / "eos-instance-test").is_dir())
+        for log in logs:
+            self.assertIn(["kubectl", "cp", f"{NAMESPACE}/unready-pod:/tmp/eos-instance-test/{log}",
+                           f"eos-logs-71/eos-instance-test/{log}"], self.calls())
+        (self.root / "calls").unlink()
+        result = self.shell('collect_instance_test_logs eos-mgm1 eos-logs-71', EXECUTOR="docker")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for log in logs:
+            self.assertIn(["docker", "cp", f"eos-mgm1:/tmp/eos-instance-test/{log}",
+                           f"eos-logs-71/eos-instance-test/{log}"], self.calls())
+
+    def test_missing_instance_test_logs_do_not_fail_the_after_script(self):
+        for executor in ("k8s", "docker"):
+            with self.subTest(executor=executor):
+                (self.root / "calls").unlink(missing_ok=True)
+                result = self.shell('collect_instance_test_logs eos-mgm1 eos-logs-71/',
+                                    EXECUTOR=executor, MOCK_EXEC_STATUS="1")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stderr.count("warning: could not copy"), 2)
+        for flags in ({"MOCK_FIRST_POD": ""}, {"MOCK_PODS_EXIT": "19"}):
+            with self.subTest(flags=flags):
+                (self.root / "calls").unlink(missing_ok=True)
+                result = self.shell('collect_instance_test_logs eos-mgm1 eos-logs-71/', **flags)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("eos-instance-test logs not collected", result.stderr)
+                self.assertFalse(any("cp" in call for call in self.calls()))
+        result = self.shell('collect_instance_test_logs eos-mgm1')
+        self.assertEqual(result.returncode, 2)
+
+    def test_after_script_collects_instance_test_logs_before_deletion(self):
+        self.fixture()
+        result = self.script("after_script_k8s_test.sh", EOS_K8S_HA_TEST="0",
+                             CI_JOB_NAME="k8s_system")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.calls()
+        copies = [i for i, call in enumerate(calls) if call[:2] == ["kubectl", "cp"]]
+        self.assertEqual(len(copies), 2)
+        self.assertLess(max(copies), calls.index(["delete"]))
+        self.assertTrue((self.root / "eos-logs-71" / "mock.log").exists())
 
     def test_cleanup_rejects_unsafe_namespaces(self):
         for namespace in ("", "default", "bad/name", "a" * 64):
