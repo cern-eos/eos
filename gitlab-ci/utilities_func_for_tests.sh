@@ -134,6 +134,38 @@ function cleanup_k8s_fixture() {
   return "$cleanup_status"
 }
 
+# Copy the logs that eos-instance-test writes in /tmp/eos-instance-test of the
+# given container into <log_directory>/eos-instance-test, which is part of the
+# job artifacts. Best effort: a log that does not exist, e.g. because the
+# instance test did not run, or a container that is gone only gives a warning.
+function collect_instance_test_logs() {
+  local container=${1:-} log_directory=${2:-} log pod source target
+  [[ $# == 2 && -n $container && -n $log_directory ]] || {
+    echo 'error: usage: collect_instance_test_logs <container> <log_directory>' >&2
+    return 2
+  }
+  target="${log_directory%/}/eos-instance-test"
+  mkdir -p "$target" || return 0
+  if [[ $IS_DOCKER == false ]]; then
+    # A crashed MGM leaves its pod unready, but its logs are still there
+    pod=$(k8s_cmd get pods -l "app=$container" \
+          -o 'jsonpath={.items[0].metadata.name}') || pod=""
+    if [[ -z $pod ]]; then
+      printf 'warning: no pod for %s, eos-instance-test logs not collected\n' "$container" >&2
+      return 0
+    fi
+  fi
+  for log in test-output.log test-result.log; do
+    source="/tmp/eos-instance-test/${log}"
+    if [[ $IS_DOCKER == true ]]; then
+      timeout -s KILL 60 docker cp "${container}:${source}" "${target}/${log}"
+    else
+      timeout -s KILL 60 kubectl cp "${K8S_NAMESPACE}/${pod}:${source}" "${target}/${log}"
+    fi || printf 'warning: could not copy %s from %s\n' "$source" "$container" >&2
+  done
+  return 0
+}
+
 
 # Set up global variables
 IS_DOCKER=""

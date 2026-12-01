@@ -13,6 +13,7 @@ if [[ ${EOS_K8S_HA_TEST:-0} == 1 ]]; then
     cleanup_status=1
   fi
 else
+  collect_instance_test_logs eos-mgm1 "eos-logs-${CI_JOB_ID}/"
   if ! cleanup_k8s_fixture "$K8S_NAMESPACE" "eos-logs-${CI_JOB_ID}/"; then
     cleanup_status=1
   fi
