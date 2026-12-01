@@ -90,7 +90,7 @@ el9_docker_image:
   extends: .build_dockerimage-template
   variables:
     DIST: el-9
-    # eos-jwk-https, for the tapejwt instance test of k8s_tape_rest
+    # eos-jwk-https, for the WLCG token instance tests of k8s_https (tapejwt)
     INSTALL_EXTRA: "eos-scitokenapi"
   needs:
     - job: clone_docker

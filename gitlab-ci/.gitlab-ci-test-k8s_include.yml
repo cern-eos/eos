@@ -82,12 +82,15 @@ k8s_mgm_ha:
       - eos-ha-${CI_JOB_ID}.log
 
 
-k8s_tape_rest:
+# HTTPS APIs of the MGM: the tape REST API with X.509 (eos-instance-test taperest)
+# and with WLCG tokens of a local issuer (tapejwt).
+k8s_https:
   rules: !reference [.rules-full-ci, rules]
   extends: .dock8s_base
   image: alpine/k8s:1.18.2
   variables:
     EOS_MGM_ENABLE_TAPE_REST: "1"
+    EOS_MGM_ENABLE_WLCG_TOKENS: "1"
   script:
     - exec_cmd eos-mgm1 'eos space config default space.taperestapi.status=on'
     - exec_cmd eos-mgm1 'eos space config default space.taperestapi.stage=on'
