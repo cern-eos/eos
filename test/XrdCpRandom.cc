@@ -79,6 +79,8 @@ int main(int argc, char* argv[])
       //      fprintf(stderr,"Writing %llu %llu\n", voff[i], lmap[voff[i]]);
       XrdPosixXrootd::Pwrite(fdWrite, buffer + voff[i], lmap[voff[i]], voff[i]);
     }
+    // Without a close, the FST deletes the new file at the disconnect
+    return XrdPosixXrootd::Close(fdWrite) ? 1 : 0;
   } else {
     exit(-1);
   }
