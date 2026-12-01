@@ -22,8 +22,9 @@ std::string MakeConvertHelp()
          "    set : set converter configuration parameters\n\n"
          "  list\n"
          "    list conversion jobs\n\n"
-         "  clear\n"
-         "    clear list of jobs stored in the backend\n\n"
+         "  clear [--failed]\n"
+         "    by default, clear the list of pending jobs stored in the backend\n"
+         "    --failed : instead reset the number of failed jobs to 0\n\n"
          "  file <identifier> <conversion>\n"
          "    schedule a file conversion\n"
          "    <identifier> = fid|fxid|path\n"
@@ -102,7 +103,15 @@ public:
     } else if (token == "list") {
       convert->mutable_list();
     } else if (token == "clear") {
-      convert->mutable_clear();
+      eos::console::ConvertProto_ClearProto* clear = convert->mutable_clear();
+
+      while (tokenizer.NextToken(token)) {
+        if (token == "--failed") {
+          clear->set_type("failed");
+        } else {
+          return false;
+        }
+      }
     } else {
       return false;
     }
@@ -242,7 +251,9 @@ RegisterConvertProtoNativeCommand()
       {{"config", "list"}, "  config list|set ", "List converter configuration."},
       {{"config", "set"}, "  config list|set ", "Set converter configuration."},
       {{"list"}, "  list", "List conversion jobs."},
-      {{"clear"}, "  clear", "Clear stored conversion jobs."},
+      {{"clear"},
+       "  clear [--failed]",
+       "Clear pending jobs (default) or reset failed jobs counter."},
       {{"file"}, "  file <identifier> ", "Schedule a file conversion."},
       {{"rule"}, "  rule <identifier> ", "Apply a directory conversion rule."},
   };

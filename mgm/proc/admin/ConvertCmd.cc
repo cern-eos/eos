@@ -357,8 +357,16 @@ void
 ConvertCmd::ClearSubcmd(const eos::console::ConvertProto_ClearProto& clear,
                         eos::console::ReplyProto& reply)
 {
-  gOFS->mConverterEngine->ClearPendingJobs();
-  reply.set_std_out("info: list cleared");
+  if (clear.type().empty() || (clear.type() == "pending")) {
+    gOFS->mConverterEngine->ClearPendingJobs();
+    reply.set_std_out("info: list of pending jobs cleared");
+  } else if (clear.type() == "failed") {
+    gOFS->mConverterEngine->ResetFailedJobs();
+    reply.set_std_out("info: number of failed jobs reset to 0");
+  } else {
+    reply.set_std_err("error: unknown clear type \"" + clear.type() + "\"");
+    reply.set_retc(EINVAL);
+  }
 }
 
 //------------------------------------------------------------------------------
