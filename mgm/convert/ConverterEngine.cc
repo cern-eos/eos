@@ -220,9 +220,9 @@ ConverterEngine::JoinAllConversionJobs()
 //------------------------------------------------------------------------------
 bool
 ConverterEngine::ScheduleJob(const eos::IFileMD::id_t& id,
-                             const std::string& conversion_info,
-                             std::string& err_msg,
-                             std::shared_ptr<XrdOucCallBack> callback)
+                             const std::string& conversion_info, std::string& err_msg,
+                             std::shared_ptr<XrdOucCallBack> callback,
+                             XrdOucErrInfo* eInfo)
 {
   if (!mIsRunning) {
     err_msg = "converter not running";
@@ -250,8 +250,20 @@ ConverterEngine::ScheduleJob(const eos::IFileMD::id_t& id,
   }
 
   JobInfoT info = std::make_tuple(id, conversion_info, callback);
+  const bool added = mQdbHelper.AddPendingJob(info);
+
+  // After the OucCallBack is initialised it has to be used to
+  // send a reply (or cancelled, which sends a specific reply).
+  // Meaning the open must return SFS_STARTED and so leaving the client final
+  // reply up to the callback.
+  // There's no way to undo the Init, clearning the callback pointer from the
+  // eInfo is not enough.
+  if (added && callback && eInfo) {
+    callback->Init(eInfo);
+  }
+
   mPendingJobs.push(info);
-  return mQdbHelper.AddPendingJob(info);
+  return added;
 }
 
 //------------------------------------------------------------------------------
