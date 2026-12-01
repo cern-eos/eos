@@ -1973,6 +1973,11 @@ FileCmd::VersionsSubcmd(const eos::console::FileVersionsProto& versions,
     info += "&mgm.cmd=ls&mgm.option=-l";
     info += "&mgm.path=";
     info += vpath.GetVersionDirectory();
+
+    if (WantsJsonOutput()) {
+      info += "&mgm.format=json";
+    }
+
     Cmd.open("/proc/user", info.c_str(), mVid, &mError);
     XrdOucString lStdOut, lStdErr;
     Cmd.AddOutput(lStdOut, lStdErr);
@@ -1986,7 +1991,16 @@ FileCmd::VersionsSubcmd(const eos::console::FileVersionsProto& versions,
     }
 
     reply.set_retc(retc);
-    reply.set_std_out(lStdOut.c_str() ? lStdOut.c_str() : "");
+
+    if (WantsJsonOutput()) {
+      // Undo the sealing of MakeResult, as for fileinfo
+      XrdOucString json_out = Cmd.GetStdJson();
+      eos::common::StringConversion::UnSeal(json_out);
+      reply.set_std_out(json_out.c_str() ? json_out.c_str() : "");
+    } else {
+      reply.set_std_out(lStdOut.c_str() ? lStdOut.c_str() : "");
+    }
+
     reply.set_std_err(lStdErr.c_str() ? lStdErr.c_str() : "");
     return;
   }

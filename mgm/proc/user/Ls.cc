@@ -34,6 +34,8 @@
 #include "common/LayoutId.hh"
 #include "namespace/utils/Mode.hh"
 
+#include <json/json.h>
+
 EOSMGMNAMESPACE_BEGIN
 
 
@@ -69,6 +71,8 @@ ProcCommand::Ls()
   static bool use_cache = (getenv("EOS_MGM_LISTING_CACHE") &&
                            (dirCache.setMaxSize(atoi(getenv("EOS_MGM_LISTING_CACHE")))));
   std::ostringstream oss;
+  // One object per entry for "eos -j ls"
+  Json::Value entries(Json::arrayValue);
   gOFS->MgmStats.Add("Ls", pVid->uid, pVid->gid, 1);
   XrdOucString spath = pOpaque->Get("mgm.path");
 
@@ -146,7 +150,7 @@ ProcCommand::Ls()
       cacheentry = cachedresult.getCacheName(buf.st_ino, buf.st_mtim.tv_sec,
                                              buf.st_mtim.tv_nsec, std::string(option.length() ? option.c_str() : ""));
 
-      if (use_cache && dirCache.tryGet(cacheentry, cachedresult)) {
+      if (use_cache && !mJsonFormat && dirCache.tryGet(cacheentry, cachedresult)) {
         if (!gOFS->_access(spath.c_str(), R_OK | X_OK, *mError, *pVid, 0)) {
           // return from cache
           retc = cachedresult.retc;
@@ -232,6 +236,12 @@ ProcCommand::Ls()
           if ((((option.find("l")) == STR_NPOS)) && ((option.find("F")) == STR_NPOS)) {
             stdOut += val;
             stdOut += "\n";
+
+            if (mJsonFormat) {
+              Json::Value entry;
+              entry["name"] = val;
+              entries.append(entry);
+            }
           } else {
             std::string backendstatus;
             // return full information
@@ -350,6 +360,37 @@ ProcCommand::Ls()
                          t_creat.c_str(), val, dirmarker.c_str());
               }
 
+              if (mJsonFormat) {
+                Json::Value entry;
+                entry["name"] = val;
+                entry["mode"] = (Json::UInt)buf.st_mode;
+                entry["nlink"] = (Json::UInt64)buf.st_nlink;
+                entry["uid"] = (Json::UInt)buf.st_uid;
+                entry["gid"] = (Json::UInt)buf.st_gid;
+                entry["size"] = (Json::UInt64)buf.st_size;
+                entry["mtime"] = (Json::Int64)buf.st_mtime;
+
+                if ((option.find("i")) != STR_NPOS) {
+                  entry["inode"] =
+                      (Json::UInt64)(S_ISDIR(buf.st_mode)
+                                         ? buf.st_ino
+                                         : eos::common::FileId::InodeToFid(buf.st_ino));
+                }
+
+                if ((option.find("c")) != STR_NPOS) {
+                  entry["checksum"] = cks;
+                }
+
+                XrdOucString link;
+
+                if (S_ISLNK(buf.st_mode) &&
+                    !gOFS->_readlink(statpath.c_str(), *mError, *pVid, link)) {
+                  entry["link"] = link.c_str();
+                }
+
+                entries.append(entry);
+              }
+
               if ((option.find("l")) != STR_NPOS) {
                 stdOut += lsline;
 
@@ -410,16 +451,26 @@ ProcCommand::Ls()
     }
   }
 
+  int rc = SFS_OK;
+
   if (filter.length() && !stdOut.length() && !stdErr.length()) {
     // Globbing characters were provided in user request, globbing was NOT disabled,
     // stdout is empty and stdErr is empty --> no entry will be returned to the user,
     // return ENOENT instead of silently return OK with no result
     retc = ENOENT;
     stdErr = "error: No such file or directory";
-    return SFS_ERROR;
+    rc = SFS_ERROR;
   }
 
-  return SFS_OK;
+  if (mJsonFormat) {
+    Json::Value json;
+    json["errormsg"] = stdErr.c_str();
+    json["retc"] = std::to_string(retc);
+    json["ls"] = entries;
+    stdJson = SSTR(json).c_str();
+  }
+
+  return rc;
 }
 
 EOSMGMNAMESPACE_END
