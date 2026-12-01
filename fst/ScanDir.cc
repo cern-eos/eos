@@ -27,30 +27,37 @@
 #include "common/Constants.hh"
 #include "common/FsOps.hh"
 #include "common/StringConversion.hh"
+#include "common/qdrant/DocumentIndex.hh"
 #include "common/thread_id.hh"
 #include "console/commands/helpers/FsHelper.hh"
 #include "fst/Config.hh"
 #include "fst/Deletion.hh"
 #include "fst/XrdFstOfs.hh"
 #include "fst/checksum/ChecksumGroup.hh"
+#include "fst/checksum/ChecksumPlugins.hh"
 #include "fst/compress/BlockCompress.hh"
 #include "fst/compress/Entropy.hh"
-#include "fst/checksum/ChecksumPlugins.hh"
 #include "fst/filemd/FmdMgm.hh"
 #include "fst/io/FileIoPluginCommon.hh"
 #include "fst/layout/HeaderCRC.hh"
 #include "fst/layout/LayoutPlugin.hh"
 #include "fst/layout/RaidDpLayout.hh"
 #include "fst/layout/ReedSLayout.hh"
+#include "fst/qdrant/QdrantIndexer.hh"
 #include "fst/storage/FileSystem.hh"
 #include "fst/utils/IoPriority.hh"
 #include "fst/utils/ScanRate.hh"
 #include "mgm/misc/Constants.hh"
 #include "namespace/ns_quarkdb/Constants.hh"
+#include "qclient/structures/QHash.hh"
 #include "qclient/structures/QSet.hh"
+#include <cerrno>
+#include <chrono>
+#include <cstdlib>
 #include <fcntl.h>
 #include <fts.h>
 #include <memory>
+#include <mutex>
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/types.h>
@@ -1192,6 +1199,97 @@ PublishCompressionPotential(eos::fst::FileIo* io, eos::common::FmdHelper* fmd,
   }
 }
 
+namespace {
+
+//------------------------------------------------------------------------------
+// Queue a changed document for the local FST indexer. The scan thread does
+// not read the payload again and does not call Qdrant.
+//------------------------------------------------------------------------------
+void
+EnqueueDocument(eos::common::FileId::fileid_t fid, eos::common::FileSystem::fsid_t fsid,
+                const std::string& path, const std::string& lfn,
+                const std::string& checksum, unsigned long long size)
+{
+  if (gOFS.mQcl == nullptr || checksum.empty() || fid == 0) {
+    return;
+  }
+
+  static std::mutex gateMutex;
+  static auto checked = std::chrono::steady_clock::time_point{};
+  static bool enabled = false;
+  static uint64_t maxBytes = eos::common::kQdrantDefaultMaxBytes;
+  const auto now = std::chrono::steady_clock::now();
+  {
+    const std::lock_guard<std::mutex> lock(gateMutex);
+
+    if (now - checked > std::chrono::seconds(30)) {
+      checked = now;
+      enabled = false;
+
+      try {
+        qclient::QHash config(*gOFS.mQcl, eos::common::kQdrantConfigKey);
+        const auto fields = config.hgetall();
+        enabled = eos::common::QdrantConfigField(fields,
+                                                 eos::common::kQdrantFieldEnabled) == "1";
+        const std::string bytes =
+            eos::common::QdrantConfigField(fields, eos::common::kQdrantFieldMaxBytes);
+
+        if (!bytes.empty()) {
+          char* end = nullptr;
+          errno = 0;
+          const auto parsed = std::strtoull(bytes.c_str(), &end, 10);
+
+          if (errno == 0 && end != bytes.c_str() && parsed > 0) {
+            maxBytes = parsed;
+          }
+        }
+      } catch (const std::exception& e) {
+        eos_static_debug("msg=\"qdrant gate lookup failed\" emsg=\"%s\"", e.what());
+        enabled = false;
+      }
+    }
+
+    if (!enabled || size == 0 || size > maxBytes) {
+      return;
+    }
+  }
+
+  // Known suffixes need no read. Anything else is accepted only when the
+  // first 8 KB are plain text, and only after the size cap above.
+  if (!eos::common::IsIndexableDocument(lfn) &&
+      !eos::fst::ReplicaLooksLikePlainText(path)) {
+    return;
+  }
+
+  try {
+    const std::string field = std::to_string(static_cast<unsigned long long>(fid));
+    qclient::QHash catalog(*gOFS.mQcl, eos::common::kQdrantCatalogKey);
+
+    if (catalog.hget(field) == checksum) {
+      return;
+    }
+
+    qclient::QHash tombstones(*gOFS.mQcl, eos::common::kQdrantTombstoneKey);
+
+    if (!tombstones.hget(field).empty()) {
+      eos_static_info(
+          "msg=\"skipped document\" fxid=%08llx lfn=\"%s\" reason=\"file is deleted\"",
+          static_cast<unsigned long long>(fid), lfn.c_str());
+      return;
+    }
+
+    if (gOFS.QueueDocumentIndex(static_cast<unsigned long long>(fid), fsid, path, lfn,
+                                checksum, size)) {
+      eos_static_info("msg=\"queued document for indexing\" fxid=%08llx lfn=\"%s\"",
+                      static_cast<unsigned long long>(fid), lfn.c_str());
+    }
+  } catch (const std::exception& e) {
+    eos_static_debug("msg=\"failed to queue document\" emsg=\"%s\"", e.what());
+  }
+}
+
+} // namespace
+
 //------------------------------------------------------------------------------
 // Check the given file for errors and properly account them both at the
 // scanner level and also by setting the proper xattrs on the file.
@@ -1276,6 +1374,11 @@ ScanDir::ScanFile(eos::fst::FileIo* io, const std::string& fpath,
   if (mBgThread) {
     gOFS.mFmdHandler->UpdateWithScanInfo(fid, mFsId, fpath, scan_size,
                                          scan_xs_hex, gOFS.mQcl);
+
+    if (fmd && !eos::common::LayoutId::IsRain(fmd->mProtoFmd.lid()) && !filexs_err &&
+        !lfn.empty()) {
+      EnqueueDocument(fid, mFsId, fpath, lfn, scan_xs_hex, scan_size);
+    }
   }
 
   if (measured_potential && fmd &&

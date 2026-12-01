@@ -170,6 +170,8 @@ BuildRequires: git, readline-devel
 BuildRequires: openssl, openssl-devel
 BuildRequires: ncurses, ncurses-devel
 BuildRequires: zlib, zlib-devel
+BuildRequires: poppler-cpp-devel
+BuildRequires: tesseract-devel
 BuildRequires: fuse-devel, fuse >= 2.5
 BuildRequires: fuse3-devel, fuse3 >= 3.0
 BuildRequires: krb5-devel
@@ -346,6 +348,9 @@ Requires: jemalloc, jemalloc-devel
 Requires: jsoncpp
 Requires: psmisc
 Requires: libcurl
+Requires: poppler-cpp
+Requires: tesseract
+Requires: tesseract-langpack-eng
 Requires: logrotate
 Requires: eos-grpc = %{eos_grpc_version}
 Requires: systemd
@@ -525,6 +530,8 @@ Requires: zeromq
 Requires: squashfs-tools
 Requires: elfutils
 Requires: eos-grpc = %{eos_grpc_version}
+Requires: poppler-cpp
+Requires: tesseract
 Requires: systemd
 
 # Select xrootd package

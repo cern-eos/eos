@@ -29,6 +29,7 @@
 #include "common/LayoutId.hh"
 #include "fst/compress/BlockCompress.hh"
 #include "fst/compress/Entropy.hh"
+#include "fst/qdrant/QdrantIndexer.hh"
 #include "gtest/gtest.h"
 #include <XrdOuc/XrdOucEnv.hh>
 #include <XrdSys/XrdSysLogger.hh>
@@ -338,4 +339,44 @@ TEST_F(CompressOssTest, UncompressRestoresPlainBytes) {
   ASSERT_EQ(mOss->Read(read_back.data(), 0, read_back.size()),
             static_cast<ssize_t>(read_back.size()));
   EXPECT_EQ(read_back, payload);
+}
+
+TEST_F(CompressOssTest, QdrantReadsCompressedAndPlainReplicas)
+{
+  std::string payload;
+  payload.reserve(200 * 1024);
+
+  while (payload.size() < 200 * 1024) {
+    payload += "RNTuple columnar storage benchmark note line\n";
+  }
+
+  const int fd = open(mPath.c_str(), O_RDWR | O_TRUNC);
+  ASSERT_GE(fd, 0);
+  ASSERT_EQ(pwrite(fd, payload.data(), payload.size(), 0),
+            static_cast<ssize_t>(payload.size()));
+  close(fd);
+
+  EXPECT_TRUE(eos::fst::ReplicaLooksLikePlainText(mPath));
+  std::string got;
+  std::string error;
+  ASSERT_TRUE(eos::fst::ReadReplicaPayload(mPath, 1024 * 1024, got, error)) << error;
+  EXPECT_EQ(got, payload);
+
+  ASSERT_EQ(eos::fst::compress::ConvertToCompressed(mPath, 4096), 0);
+  ASSERT_TRUE(eos::fst::compress::IsConverted(mPath));
+
+  EXPECT_TRUE(eos::fst::ReplicaLooksLikePlainText(mPath));
+  got.clear();
+  ASSERT_TRUE(eos::fst::ReadReplicaPayload(mPath, 1024 * 1024, got, error)) << error;
+  EXPECT_EQ(got, payload);
+
+  EXPECT_FALSE(eos::fst::ReadReplicaPayload(mPath, 1024, got, error));
+}
+
+TEST(QdrantIndexerTest, DisabledUntilSwitchIsPublished)
+{
+  eos::fst::QdrantIndexer indexer(nullptr);
+  EXPECT_FALSE(indexer.Enabled());
+  EXPECT_FALSE(indexer.Enqueue(1, 1, "/data01/00000000/00000001", "/eos/notes.txt",
+                               "0a1b2c3d", 10, true));
 }

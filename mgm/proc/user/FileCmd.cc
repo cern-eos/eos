@@ -37,6 +37,7 @@
 #include "mgm/ofs/XrdMgmOfs.hh"
 #include "mgm/policy/Policy.hh"
 #include "mgm/proc/ProcInterface.hh"
+#include "mgm/qdrant/QdrantEngine.hh"
 #include "mgm/quota/Quota.hh"
 #include "mgm/stat/Stat.hh"
 #include "mgm/utils/AttrHelper.hh"
@@ -282,6 +283,10 @@ FileCmd::ProcessRequest() noexcept
 
   case eos::console::FileProto::kFileinfo:
     FileinfoSubcmd(file.fileinfo(), reply);
+    break;
+
+  case eos::console::FileProto::kSearch:
+    SearchSubcmd(file.search(), reply);
     break;
 
   case eos::console::FileProto::kRegister:
@@ -2241,6 +2246,31 @@ FileCmd::FileinfoSubcmd(const eos::console::FileinfoProto& info,
   eos::common::StringConversion::UnSeal(err_out);
   reply.set_std_err(err_out.c_str() ? err_out.c_str() : "");
   reply.set_retc(cmd.GetRetc());
+}
+
+//------------------------------------------------------------------------------
+// Search indexed documents through Qdrant, then apply the caller's ACLs
+//------------------------------------------------------------------------------
+void
+FileCmd::SearchSubcmd(const eos::console::FileSearchProto& search,
+                      eos::console::ReplyProto& reply)
+{
+  if (gOFS == nullptr || gOFS->mQdrantEngine == nullptr) {
+    reply.set_retc(ENOTSUP);
+    reply.set_std_err("error: qdrant endpoint is not configured\n");
+    return;
+  }
+
+  const auto result = gOFS->mQdrantEngine->Search(mVid, search.query(), search.limit(),
+                                                  WantsJsonOutput());
+  reply.set_retc(result.retc);
+
+  if (result.retc != 0) {
+    reply.set_std_err("error: " + result.error + "\n");
+    return;
+  }
+
+  reply.set_std_out(result.text);
 }
 
 EOSMGMNAMESPACE_END

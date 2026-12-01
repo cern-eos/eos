@@ -21,52 +21,53 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.*
  ************************************************************************/
 
-#include "common/Mapping.hh"
+#include "mgm/ofs/XrdMgmOfsFile.hh"
+#include "common/BehaviourConfig.hh"
+#include "common/Constants.hh"
 #include "common/FileId.hh"
 #include "common/LayoutId.hh"
+#include "common/Mapping.hh"
+#include "common/ParseUtils.hh"
 #include "common/Path.hh"
 #include "common/SecEntity.hh"
 #include "common/StackTrace.hh"
-#include "common/ParseUtils.hh"
-#include "common/StringTokenizer.hh"
 #include "common/Strerror_r_wrapper.hh"
-#include "common/BehaviourConfig.hh"
+#include "common/StringTokenizer.hh"
 #include "common/Utils.hh"
-#include "mgm/misc/Constants.hh"
 #include "mgm/access/Access.hh"
-#include "mgm/convert/ConversionTag.hh"
-#include "mgm/filesystem/FileSystem.hh"
-#include "mgm/ofs/XrdMgmOfs.hh"
-#include "mgm/ofs/XrdMgmOfsFile.hh"
-#include "mgm/ofs/XrdMgmOfsSecurity.hh"
-#include "mgm/stat/Stat.hh"
-#include "mgm/policy/Policy.hh"
-#include "mgm/quota/Quota.hh"
 #include "mgm/acl/Acl.hh"
-#include "mgm/workflow/Workflow.hh"
-#include "mgm/proc/ProcInterface.hh"
-#include "mgm/tracker/ReplicationTracker.hh"
-#include "mgm/recycle/Recycle.hh"
-#include "mgm/macros/Macros.hh"
-#include "mgm/zmq/ZMQ.hh"
-#include "mgm/tgc/MultiSpaceTapeGc.hh"
-#include "mgm/utils/AttrHelper.hh"
-#include "mgm/xattr/XattrLock.hh"
-#include "mgm/convert/ConverterEngine.hh"
-#include "mgm/placement/FsScheduler.hh"
 #include "mgm/cache/ReadThroughCache.hh"
-#include "namespace/utils/Attributes.hh"
+#include "mgm/convert/ConversionTag.hh"
+#include "mgm/convert/ConverterEngine.hh"
+#include "mgm/filesystem/FileSystem.hh"
+#include "mgm/macros/Macros.hh"
+#include "mgm/misc/AuditHelpers.hh"
+#include "mgm/misc/Constants.hh"
+#include "mgm/ofs/XrdMgmOfs.hh"
+#include "mgm/ofs/XrdMgmOfsSecurity.hh"
+#include "mgm/ofs/XrdMgmOfsTrace.hh"
+#include "mgm/placement/FsScheduler.hh"
+#include "mgm/policy/Policy.hh"
+#include "mgm/proc/ProcInterface.hh"
+#include "mgm/qdrant/QdrantEngine.hh"
+#include "mgm/quota/Quota.hh"
+#include "mgm/recycle/Recycle.hh"
+#include "mgm/stat/Stat.hh"
+#include "mgm/tgc/MultiSpaceTapeGc.hh"
+#include "mgm/tracker/ReplicationTracker.hh"
+#include "mgm/utils/AttrHelper.hh"
+#include "mgm/workflow/Workflow.hh"
+#include "mgm/xattr/XattrLock.hh"
+#include "mgm/zmq/ZMQ.hh"
 #include "namespace/Prefetcher.hh"
 #include "namespace/Resolver.hh"
-#include <XrdOss/XrdOss.hh>
-#include <XrdSec/XrdSecInterface.hh>
-#include <XrdSec/XrdSecEntityAttr.hh>
-#include <XrdSfs/XrdSfsAio.hh>
-#include "common/Constants.hh"
-#include <XrdOuc/XrdOucPgrwUtils.hh>
-#include "mgm/ofs/XrdMgmOfsTrace.hh"
+#include "namespace/utils/Attributes.hh"
 #include "utils/XrdUtils.hh"
-#include "mgm/misc/AuditHelpers.hh"
+#include <XrdOss/XrdOss.hh>
+#include <XrdOuc/XrdOucPgrwUtils.hh>
+#include <XrdSec/XrdSecEntityAttr.hh>
+#include <XrdSec/XrdSecInterface.hh>
+#include <XrdSfs/XrdSfsAio.hh>
 
 #ifdef __APPLE__
 #define ECOMM 70
@@ -4124,6 +4125,10 @@ XrdMgmOfsFile::open(eos::common::VirtualIdentity* invid,
             }
 
             gOFS->eosView->removeFile(fmd.get());
+
+            if (gOFS->mQdrantEngine) {
+              gOFS->mQdrantEngine->NoteFileRemoved(fmd->getId());
+            }
           }
         } catch (eos::MDException& ex) {
           eos_err("Failed to remove file from namespace in case of create workflow error. Reason: %s",

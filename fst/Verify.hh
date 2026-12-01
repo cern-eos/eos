@@ -23,9 +23,10 @@
 
 #ifndef __XRDFSTOFS_VERIFY_HH__
 #define __XRDFSTOFS_VERIFY_HH__
-#include "fst/Namespace.hh"
 #include "common/FileId.hh"
+#include "common/LayoutId.hh"
 #include "common/StringConversion.hh"
+#include "fst/Namespace.hh"
 #include <XrdOuc/XrdOucString.hh>
 #include <vector>
 

@@ -30,6 +30,7 @@
 #include "common/Timing.hh"
 #include "common/WFEClient.hh"
 #include "common/http/OwnCloud.hh"
+#include "common/qdrant/DocumentIndex.hh"
 #include "common/xrootd-ssi-protobuf-interface/eos_cta/include/CtaFrontendApi.hpp"
 #include "cta_frontend.grpc.pb.h"
 #include "cta_frontend.pb.h"
@@ -41,6 +42,7 @@
 #include "fst/io/FileIoPluginCommon.hh"
 #include "fst/layout/Layout.hh"
 #include "fst/layout/LayoutPlugin.hh"
+#include "fst/qdrant/QdrantIndexer.hh"
 #include "fst/storage/FileSystem.hh"
 #include "fst/storage/TrafficShaping.hh"
 #include "fst/utils/IoPriority.hh"
@@ -2194,6 +2196,10 @@ XrdFstOfsFile::_close_wr()
   }
 
   gOFS.mCompressPool.NoteClosed(mFsId, mFileId);
+
+  if ((rc == 0) && !mDelOnClose) {
+    QueueDocumentIndex();
+  }
 
   if (!mDelOnClose) {
     QueueCompression();
@@ -4625,6 +4631,55 @@ XrdFstOfsFile::QueueCompression()
   job.publish = mLayout->IsEntryServer() && !LayoutId::IsRain(mLid);
   gOFS.mCompressPool.EnqueueConversion(std::move(job),
                                        LayoutId::HasCompression(mLid));
+}
+
+//------------------------------------------------------------------------------
+// Queue this replica for document indexing after a successful write close
+// on the entry server. The other replicas are left to the disk scan. The
+// indexer re-reads the local file, so this only hands it the path.
+//------------------------------------------------------------------------------
+void
+XrdFstOfsFile::QueueDocumentIndex()
+{
+  if (mFstPath.empty() || !mNsPath.length() || !mLayout || mCloseSize <= 0) {
+    return;
+  }
+
+  if (!(mIsCreation || mHasWrite) || eos::common::LayoutId::IsRain(mLid) ||
+      mHmac.key.length() || !mLayout->IsEntryServer()) {
+    return;
+  }
+
+  // Checked before the plain-text probe below reads the replica: with
+  // indexing off, a write close must not pay for it.
+  if (!gOFS.DocumentIndexEnabled()) {
+    return;
+  }
+
+  if (!eos::common::IsIndexableDocument(mNsPath.c_str())) {
+    if (static_cast<uint64_t>(mCloseSize) > eos::common::kQdrantDefaultMaxBytes ||
+        !eos::fst::ReplicaLooksLikePlainText(mFstPath)) {
+      return;
+    }
+  }
+
+  if (!mChecksumGroup || !mChecksumGroup->HasChecksums()) {
+    return;
+  }
+
+  eos::fst::CheckSum* xs = mChecksumGroup->GetDefault();
+
+  if (xs == nullptr) {
+    return;
+  }
+
+  const std::string checksum = xs->GetHexChecksum();
+
+  if (gOFS.QueueDocumentIndex(mFileId, mFsId, mFstPath, std::string(mNsPath.c_str()),
+                              checksum, static_cast<uint64_t>(mCloseSize), true)) {
+    eos_info("msg=\"queued document for indexing\" fxid=%08llx lfn=\"%s\"", mFileId,
+             mNsPath.c_str());
+  }
 }
 
 //------------------------------------------------------------------------------

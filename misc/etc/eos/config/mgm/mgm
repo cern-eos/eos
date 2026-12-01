@@ -110,6 +110,19 @@ mgmofs.qdbpassword_file /etc/eos.keytab
 # EOS spaces for which the tape aware garbage collector should be enabled
 #mgmofs.tgc.enablespace space1 space2 ...
 
+#-------------------------------------------------------------------------------
+# Configuration for the QDRANT vector database
+# bm25 is computed on each FST. embed uses the endpoint, model, and token below.
+#-------------------------------------------------------------------------------
+
+#mgmofs.qdrant_endpoint http://127.0.0.1:6333
+#mgmofs.qdrant_collection eos
+#mgmofs.qdrant_apikey ${QDRANT__SERVICE__API_KEY}
+#mgmofs.qdrant_ranker bm25
+#mgmofs.qdrant_ranker embed
+#mgmofs.embed_endpoint https://embedder.example
+#mgmofs.embed_model text-embedding
+#mgmofs.embed_token <secret>
 
 [sysconfig]
 # Should we run with another limit on the core file size other than the default

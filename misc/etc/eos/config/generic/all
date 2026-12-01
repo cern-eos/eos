@@ -19,7 +19,6 @@ mkdir -p /var/eos/auth /var/eos/stage
 chown daemon /var/eos/auth /var/eos/stage
 setfacl -m default:u:daemon:r /var/eos/auth/
 
-
 # ------------------------------------------------------------ #
 [sysconfig]
 # ------------------------------------------------------------ #

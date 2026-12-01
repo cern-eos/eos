@@ -21,18 +21,19 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.*
  ************************************************************************/
 
-#include "mgm/fsview/FsView.hh"
 #include "mgm/proc/proc_fs.hh"
-#include "mgm/proc/ProcInterface.hh"
-#include "mgm/ofs/XrdMgmOfs.hh"
-#include "mgm/imaster/IMaster.hh"
-#include "namespace/interface/IFsView.hh"
-#include "namespace/interface/IView.hh"
-#include "namespace/Prefetcher.hh"
+#include "common/Constants.hh"
 #include "common/LayoutId.hh"
 #include "common/Path.hh"
-#include "common/Constants.hh"
 #include "common/Utils.hh"
+#include "mgm/fsview/FsView.hh"
+#include "mgm/imaster/IMaster.hh"
+#include "mgm/ofs/XrdMgmOfs.hh"
+#include "mgm/proc/ProcInterface.hh"
+#include "mgm/qdrant/QdrantEngine.hh"
+#include "namespace/Prefetcher.hh"
+#include "namespace/interface/IFsView.hh"
+#include "namespace/interface/IView.hh"
 
 EOSMGMNAMESPACE_BEGIN
 
@@ -1591,6 +1592,11 @@ proc_fs_dropdeletion(const eos::common::FileSystem::fsid_t& fsid,
       if ((fmd->getContainerId() == 0) && (fmd->getNumLocation() == 0) &&
           (fmd->getNumUnlinkedLocation() == 0)) {
         gOFS->eosView->removeFile(fmd.get());
+
+        if (gOFS->mQdrantEngine) {
+          gOFS->mQdrantEngine->NoteFileRemoved(fmd->getId());
+        }
+
         ++removed;
       } else {
         gOFS->eosView->updateFileStore(fmd.get());

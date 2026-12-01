@@ -1323,6 +1323,9 @@ EOS_USER_UID=$(id -u eos-user)
 runtest "### Quota     " unix SUCCESS "" eos quota set -u ${EOS_USER_UID} -p /eos/$EOS_TEST_INSTANCE/test -v 1T -i 1M
 # Define huge nominal space
 runtest "### NomianlSp " unix SUCCESS "" eos space config default space.nominalsize=100T
+runtest "### QdrantIdx" unix SUCCESS "" eos space config default space.qdrant.index=1
+runtest "### QdrantIdx" unix ERROR   "" eos space config default space.qdrant.index=maybe
+runtest "### QdrantIdx" unix SUCCESS "" eos space config default space.qdrant.index=0
 ################################################################################
 # Upload,Download,Stat,Rename
 ################################################################################

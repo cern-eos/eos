@@ -175,6 +175,9 @@ add_library(EosCommon-Objects OBJECT
   BehaviourConfig.cc
   UnixGroupsFetcher.cc
   Audit.cc
+  qdrant/Bm25.cc
+  qdrant/DocumentIndex.cc
+  qdrant/QdrantClient.cc
 )
 
 # Avoid warnings related to bfd_get_section* macros being redefined
@@ -188,6 +191,8 @@ target_link_libraries(EosCommon-Objects PUBLIC
   EosAuditProto-Objects
   CURL::libcurl
   ZLIB::ZLIB
+  POPPLER::POPPLER
+  TESSERACT::TESSERACT
   ZSTD::ZSTD
   JSONCPP::JSONCPP
   OpenSSL::SSL
@@ -209,6 +214,9 @@ if (TARGET ZSTD::ZSTD)
   target_compile_definitions(EosCommon-Objects PUBLIC EOS_HAVE_ZSTD=1)
 endif()
 
+target_compile_definitions(EosCommon-Objects PUBLIC EOS_HAVE_POPPLER=1)
+target_compile_definitions(EosCommon-Objects PUBLIC EOS_HAVE_TESSERACT=1)
+
 target_compile_definitions(EosCommon-Objects PUBLIC
   DAEMONUID=${DAEMONUID} DAEMONGID=${DAEMONGID})
 
@@ -226,6 +234,8 @@ target_link_libraries(EosCommon PUBLIC
   EosNsQuarkdbProto-Objects
   NCURSES::NCURSES
   UUID::UUID
+  POPPLER::POPPLER
+  TESSERACT::TESSERACT
   XROOTD::CL)
 
 set_target_properties(EosCommon PROPERTIES
@@ -245,6 +255,8 @@ set(EosCommonLinkLibs
   XROOTD::CL
   UUID::UUID
   ZLIB::ZLIB
+  POPPLER::POPPLER
+  TESSERACT::TESSERACT
   ABSL::ABSL
   NCURSES::NCURSES)
 

@@ -21,15 +21,18 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.*
  ************************************************************************/
 
-#include "gtest/gtest.h"
+#include "common/Definitions.hh"
+#include "common/token/JwtTok.hh"
 #include "mgm/access/Access.hh"
 #include "mgm/acl/Acl.hh"
-#include "mgm/proc/admin/AccessCmd.hh"
 #include "mgm/auth/AccessChecker.hh"
-#include "common/Definitions.hh"
+#include "mgm/proc/admin/AccessCmd.hh"
+#include "mgm/qdrant/QdrantEngine.hh"
 #include "namespace/ns_quarkdb/ContainerMD.hh"
 #include "namespace/ns_quarkdb/FileMD.hh"
+#include "namespace/utils/Attributes.hh"
 #include "unit_tests/common/MappingTestFixture.hh"
+#include "gtest/gtest.h"
 using namespace eos;
 
 //------------------------------------------------------------------------------
@@ -386,4 +389,161 @@ TEST(Access, ProcessRuleKey)
                eos::mgm::ProcessRuleKey("rate:user:daemon").c_str());
   ASSERT_STREQ("rate:group:daemon",
                eos::mgm::ProcessRuleKey("rate:group:daemon").c_str());
+}
+
+TEST_F(MappingTestF, QdrantSearch_NonRoot0644AndNegativeAcls)
+{
+  auto root =
+      makeContainer(0, 0, S_IFDIR | S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH);
+  auto parent = makeContainer(1000, 1000,
+                              S_IFDIR | S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH);
+  // Regular 0644 file with no execute bits
+  auto file = makeFile(1000, 1000, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
+
+  std::vector<std::shared_ptr<eos::IContainerMD>> chain{parent, root};
+  std::vector<eos::IContainerMD::XAttrMap> chainAttrs(2);
+  eos::IFileMD::XAttrMap fileAttrs;
+
+  eos::common::VirtualIdentity bob = makeIdentity(2222, 3333);
+  bob.uid_string = "2222";
+  bob.gid_string = "3333";
+  bob.allowed_uids = {2222};
+  bob.allowed_gids = {3333};
+
+  // Non-root user can read a 0644 file in a 0755 hierarchy
+  EXPECT_TRUE(eos::mgm::CanReadSearchCandidate(bob, "/eos/docs/paper.pdf", file.get(),
+                                               fileAttrs, chain, chainAttrs));
+
+  // Negative !r on a 0755 directory overrides POSIX world-read
+  chainAttrs[0]["sys.acl"] = "u:2222:!r";
+  EXPECT_FALSE(eos::mgm::CanReadSearchCandidate(bob, "/eos/docs/paper.pdf", file.get(),
+                                                fileAttrs, chain, chainAttrs));
+  chainAttrs[0].clear();
+
+  // Negative !x on an ancestor 0755 directory blocks discovery
+  chainAttrs[1]["sys.acl"] = "u:2222:!x";
+  EXPECT_FALSE(eos::mgm::CanReadSearchCandidate(bob, "/eos/docs/paper.pdf", file.get(),
+                                                fileAttrs, chain, chainAttrs));
+  chainAttrs[1].clear();
+
+  // File-level user.acl with !r blocks read when sys.eval.useracl=1
+  fileAttrs["sys.eval.useracl"] = "1";
+  fileAttrs["user.acl"] = "u:2222:!r";
+  EXPECT_FALSE(eos::mgm::CanReadSearchCandidate(bob, "/eos/docs/paper.pdf", file.get(),
+                                                fileAttrs, chain, chainAttrs));
+  fileAttrs.clear();
+
+  // Obfuscated or encrypted files are never returned from search
+  fileAttrs[eos::kAttrObfuscateKey] = "cipher";
+  EXPECT_FALSE(eos::mgm::CanReadSearchCandidate(bob, "/eos/docs/paper.pdf", file.get(),
+                                                fileAttrs, chain, chainAttrs));
+}
+
+TEST_F(MappingTestF, QdrantSearch_TokenScopeAndPermission)
+{
+  auto root = makeContainer(0, 0, S_IFDIR | S_IRWXU);
+  auto parent = makeContainer(1000, 1000, S_IFDIR | S_IRWXU);
+  auto file = makeFile(1000, 1000, S_IRUSR | S_IWUSR);
+
+  std::vector<std::shared_ptr<eos::IContainerMD>> chain{parent, root};
+  std::vector<eos::IContainerMD::XAttrMap> chainAttrs(2);
+  eos::IFileMD::XAttrMap fileAttrs;
+
+  const std::string key = "1234567890";
+  eos::common::JwtTok issuer;
+  issuer.SetPath("/eos/docs/", true);
+  issuer.SetPermission("r");
+  issuer.SetExpires(time(nullptr) + 60);
+  issuer.SetGeneration(0);
+  const std::string wire = issuer.Write(key);
+
+  auto token = std::make_shared<eos::common::JwtTok>();
+  ASSERT_EQ(token->Read(wire, key, 0, false), 0);
+
+  eos::common::VirtualIdentity caller = makeIdentity(2222, 3333);
+  caller.uid_string = "2222";
+  caller.gid_string = "3333";
+  caller.allowed_uids = {2222};
+  caller.allowed_gids = {3333};
+  caller.scope = "/v1/search";
+  caller.token = token;
+
+  // Candidate inside token subtree succeeds even when vid.scope was "/v1/search"
+  EXPECT_TRUE(eos::mgm::CanReadSearchCandidate(caller, "/eos/docs/paper.pdf", file.get(),
+                                               fileAttrs, chain, chainAttrs));
+
+  // Candidate outside token subtree is rejected
+  EXPECT_FALSE(eos::mgm::CanReadSearchCandidate(
+      caller, "/eos/private/paper.pdf", file.get(), fileAttrs, chain, chainAttrs));
+
+  // Write-only token cannot read search hits
+  eos::common::JwtTok writeIssuer;
+  writeIssuer.SetPath("/eos/docs/", true);
+  writeIssuer.SetPermission("w");
+  writeIssuer.SetExpires(time(nullptr) + 60);
+  writeIssuer.SetGeneration(0);
+  auto writeToken = std::make_shared<eos::common::JwtTok>();
+  ASSERT_EQ(writeToken->Read(writeIssuer.Write(key), key, 0, false), 0);
+  caller.token = writeToken;
+  EXPECT_FALSE(eos::mgm::CanReadSearchCandidate(caller, "/eos/docs/paper.pdf", file.get(),
+                                                fileAttrs, chain, chainAttrs));
+}
+
+TEST(QdrantTombstoneTest, IgnoresRemovedFilesWithoutEndpoint)
+{
+  eos::mgm::QdrantEngine unconfigured(eos::mgm::QdrantEngine::Config{},
+                                      eos::QdbContactDetails{});
+  unconfigured.NoteFileRemoved(42);
+  EXPECT_EQ(unconfigured.QueuedDeletions(), 0u);
+
+  eos::mgm::QdrantEngine::Config config;
+  config.endpoint = "127.0.0.1:6333";
+  eos::mgm::QdrantEngine configured(config, eos::QdbContactDetails{});
+  configured.NoteFileRemoved(0);
+  configured.NoteFileRemoved(42);
+  EXPECT_EQ(configured.QueuedDeletions(), 1u);
+}
+
+TEST(QdrantTombstoneTest, TombstonesOnlyIndexedFiles)
+{
+  const std::vector<uint64_t> removed{10, 11, 0, 12};
+  std::vector<uint64_t> asked;
+  const auto indexed = eos::mgm::SelectIndexedDeletions(removed, [&](uint64_t fid) {
+    asked.push_back(fid);
+    return fid != 11;
+  });
+  EXPECT_EQ(indexed, (std::vector<uint64_t>{10, 12}));
+  EXPECT_EQ(asked, (std::vector<uint64_t>{10, 11, 12}));
+}
+
+TEST(QdrantTombstoneTest, DeletesOnceAndExpiresAfterRetention)
+{
+  int deleteCalls = 0;
+  auto deleteFn = [&](uint64_t fid, std::string&) {
+    ++deleteCalls;
+    return fid != 99;
+  };
+
+  const int64_t now = 2000;
+  std::map<std::string, std::string> page{
+      {"10", "1950"},      // fresh pending -> delete once, mark done:1950
+      {"11", "done:1950"}, // already deleted, still within 900s -> keep
+      {"12", "done:900"},  // already deleted, expired -> remove without delete
+      {"13", "800"},       // old pending -> delete once, remove immediately
+      {"99", "1950"},      // Qdrant failure -> keep pending for retry
+      {"bad", "1950"}};    // malformed -> drop
+
+  std::vector<std::string> toRemove;
+  std::vector<std::pair<std::string, std::string>> toMarkDone;
+  eos::mgm::ProcessTombstonePage(page, now, deleteFn, toRemove, toMarkDone);
+
+  EXPECT_EQ(deleteCalls, 3); // fids 10, 13, 99 only (never 11 or 12)
+  ASSERT_EQ(toMarkDone.size(), 1u);
+  EXPECT_EQ(toMarkDone[0].first, "10");
+  EXPECT_EQ(toMarkDone[0].second, "done:1950");
+
+  ASSERT_EQ(toRemove.size(), 3u);
+  EXPECT_EQ(toRemove[0], "12");
+  EXPECT_EQ(toRemove[1], "13");
+  EXPECT_EQ(toRemove[2], "bad");
 }

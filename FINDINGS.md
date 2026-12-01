@@ -39,3 +39,16 @@ P0-P5 scale of "Debug And Ticket Priorities" there.
 - Severity: P4 (wrong error output: the plugin reports the wrong reason; the
   fallback works and nothing persists).
 - Blocks the task: no (follow-up of MR !522, EOS-6676).
+
+## BM25 scoring used by MGM and FST is a second copy of the tokenizer
+
+- File: `common/qdrant/Bm25.hh` (`Bm25AsciiVector`), `common/qdrant/Bm25.cc`
+  (`Bm25DocumentVector`, `Bm25QueryVector`), `fst/qdrant/QdrantIndexer.cc`,
+  `mgm/qdrant/QdrantEngine.cc`.
+- Symptom: the indexer and the search path call the inline `Bm25AsciiVector`.
+  The unit tests call the out-of-line functions in `Bm25.cc`. The two copies
+  can diverge without a test failure.
+- Evidence: `QdrantIndexer.cc` and `QdrantEngine.cc` call `Bm25AsciiVector`;
+  `Bm25Tests.cc` calls `Bm25DocumentVector` and `Bm25QueryVector`.
+- Severity: P5 (no user-visible impact while the copies match).
+- Blocks the task: no.
