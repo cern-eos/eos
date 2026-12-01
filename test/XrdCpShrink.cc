@@ -58,6 +58,8 @@ int main(int argc, char* argv[])
 
     XrdPosixXrootd::Pwrite(fdWrite, buffer, len - 1, 0);
     XrdPosixXrootd::Ftruncate(fdWrite, 65536);
+    // Without a close, the FST deletes the new file at the disconnect
+    return XrdPosixXrootd::Close(fdWrite) ? 1 : 0;
   } else {
     exit(-1);
   }
