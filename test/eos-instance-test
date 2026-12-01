@@ -2080,11 +2080,12 @@ runtest "### Find json " unix SUCCESS "" eosj find --skip-version-dirs --fileinf
 runtest "### Find json " unix SUCCESS "" eosj find -f --skip-version-dirs --fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | jq -r '.[].path' | grep -c 'findtest/[abc].txt' | grep -w 3"
 runtest "### Find json " unix SUCCESS "" eosj find -f --skip-version-dirs --fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | jq -r '.[].size' | sort -u | grep -w 1024"
 runtest "### Find json " unix SUCCESS "" eosj find -d --skip-version-dirs --fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | jq -r '.[].nfiles' | grep -w 3"
-# A directory entry must not carry the fileinfo of its children, find already
+# A directory entry does not carry the fileinfo of its children, find already
 # reports each of them as an entry of its own
 runtest "### Find json " unix SUCCESS "" eosj find -d --fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | jq -r '.[] | has(\"children\")' | sort -u | grep -w false"
-# ... whereas plain fileinfo keeps expanding them
-runtest "### Fileinfo   " unix SUCCESS "" eosj fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/ | jq -r 'has(\"children\")' | grep -w true"
+# ... and neither does plain fileinfo, which reports only the directory itself
+runtest "### Fileinfo   " unix SUCCESS "" eosj fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/ | jq -r 'has(\"children\")' | grep -w false"
+runtest "### Fileinfo   " unix SUCCESS "" eosj fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/ | jq -r '.nfiles' | grep -w 3"
 #----------------------------------------------------------------------------
 # Without -j, or without --fileinfo, the output must not change
 #----------------------------------------------------------------------------
