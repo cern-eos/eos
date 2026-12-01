@@ -1514,8 +1514,15 @@ NewfindCmd::ProcessRequest() noexcept
   }
 
   if (findRequest.count()) {
-    mOfsOutStream << "nfiles=" << filecounter << " ndirectories=" << dircounter <<
-                  std::endl;
+    if (WantsJsonOutput() && !mGrpcRequest) {
+      Json::Value json;
+      json["nfiles"] = (Json::UInt64)filecounter;
+      json["ndirectories"] = (Json::UInt64)dircounter;
+      mOfsOutStream << json << std::endl;
+    } else {
+      mOfsOutStream << "nfiles=" << filecounter << " ndirectories=" << dircounter
+                    << std::endl;
+    }
   }
 
   if (findRequest.balance()) {
