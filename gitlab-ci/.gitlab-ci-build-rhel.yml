@@ -34,6 +34,15 @@
         export CCACHE_DISABLE=1;
         dnf install -y gnupg2;
       else
+        # Unprotected branches can not read the protected master cache, so
+        # they read master's ccache_snapshot artifact on top of their own cache
+        if [[ "$CI_JOB_NAME" == build_el9 && "$CI_COMMIT_REF_PROTECTED" != "true" ]]; then
+          curl -fsSL -H "JOB-TOKEN: $CI_JOB_TOKEN" -o master-ccache.zip \
+            "$CI_API_V4_URL/projects/$CI_PROJECT_ID/jobs/artifacts/$CI_DEFAULT_BRANCH/download?job=ccache_snapshot" &&
+            python3 -m zipfile -e master-ccache.zip . ||
+            echo "No master ccache snapshot, building without it";
+          rm -f master-ccache.zip;
+        fi
         source gitlab-ci/setup_ccache.sh;
       fi
     - |
@@ -96,6 +105,29 @@ build_el9:
   artifacts:
     reports:
       codequality: build/cmake-codequality.json
+
+
+# Publish master's build_el9 ccache as an artifact for unprotected branches,
+# which can not read protected caches. Three days keep a snapshot over a
+# weekend without a master push. Stage clean: no later job downloads it.
+ccache_snapshot:
+  stage: clean
+  needs:
+    - job: build_el9
+      artifacts: false
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "master" && $CI_PIPELINE_SOURCE == "push"'
+  cache:
+    key: "build_el9-$CI_DEFAULT_BRANCH"
+    policy: pull
+    paths:
+      - ccache/
+  script:
+    - du -sh ccache
+  artifacts:
+    expire_in: 3 days
+    paths:
+      - ccache/
 
 
 build_el10:
