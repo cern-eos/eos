@@ -547,6 +547,9 @@ ProcCommand::MakeResult()
         } else {
           mResultStream = "mgm.proc.json=";
           mResultStream += StringConversion::Seal(stdJson);
+          // The console takes its exit code from here, as for the text output
+          mResultStream += "&mgm.proc.retc=";
+          mResultStream += std::to_string(retc);
         }
       }
     }
