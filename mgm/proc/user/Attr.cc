@@ -33,6 +33,8 @@
 #include "namespace/Resolver.hh"
 #include "namespace/interface/IView.hh"
 
+#include <json/json.h>
+
 EOSMGMNAMESPACE_BEGIN
 
 //------------------------------------------------------------------------------
@@ -66,6 +68,28 @@ bool SanitizeXattr(const std::string& key, const std::string& value)
   return true;
 }
 
+//------------------------------------------------------------------------------
+//! Append an attribute to the JSON array of "attr ls" and "attr get". The key
+//! is split at its dots, as the generic JSON conversion did, but the value
+//! stays a string: the generic conversion turned values that look like
+//! numbers into numbers and changed them.
+//------------------------------------------------------------------------------
+static void
+AppendAttrJson(Json::Value& attrs, const std::string& key, const std::string& value)
+{
+  std::vector<std::string> tokens;
+  eos::common::StringConversion::Tokenize(key, tokens, ".");
+  Json::Value entry;
+  Json::Value* node = &entry;
+
+  for (const auto& token : tokens) {
+    node = &(*node)[token];
+  }
+
+  *node = value;
+  attrs.append(entry);
+}
+
 int
 ProcCommand::Attr()
 {
@@ -74,6 +98,7 @@ ProcCommand::Attr()
   const char* inpath = spath.c_str();
   uint64_t identifier = 0;
   bool exclusive = false;
+  Json::Value json_attrs(Json::arrayValue);
   ACCESSMODE_R;
   NAMESPACEMAP;
   PROC_BOUNCE_ILLEGAL_NAMES;
@@ -218,6 +243,14 @@ ProcCommand::Attr()
                 }
 
                 for (it = map.begin(); it != map.end(); ++it) {
+                  if (mJsonFormat) {
+                    AppendAttrJson(json_attrs, it->first,
+                                   it->first != "sys.file.buffer"
+                                       ? it->second
+                                       : "[" + std::to_string(it->second.size()) +
+                                             "] bytes");
+                  }
+
                   partialStdOut += (it->first).c_str();
 
                   if (option.find("V") == STR_NPOS) {
@@ -313,6 +346,10 @@ ProcCommand::Attr()
                 stdErr += "\n";
                 retc = errno;
               } else {
+                if (mJsonFormat) {
+                  AppendAttrJson(json_attrs, key, val);
+                }
+
                 if (option.find("V") != STR_NPOS) {
                   stdOut += val.c_str();
                 } else {
@@ -398,6 +435,14 @@ ProcCommand::Attr()
         }
       }
     }
+  }
+
+  if (mJsonFormat && ((mSubCmd == "ls") || (mSubCmd == "get"))) {
+    Json::Value json;
+    json["errormsg"] = stdErr.c_str();
+    json["retc"] = std::to_string(retc);
+    json["attr"][mSubCmd.c_str()] = json_attrs;
+    stdJson = SSTR(json).c_str();
   }
 
   return SFS_OK;

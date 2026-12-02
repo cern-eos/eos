@@ -1139,7 +1139,18 @@ ProcCommand::FileJSON(uint64_t fid, Json::Value* ret_json)
     json["nstripes"] = (int)(LayoutId::GetStripeNumber(fmd_copy->getLayoutId())
                              + 1);
     json["checksumtype"] = LayoutId::GetChecksumString(fmd_copy->getLayoutId());
+    json["blocksize"] =
+        (Json::Value::UInt64)LayoutId::GetBlocksize(fmd_copy->getLayoutId());
+    json["blockchecksum"] = LayoutId::GetBlockChecksumString(fmd_copy->getLayoutId());
     json["status"] = FileMDToStatus(fmd_copy);
+
+    if (xattrs.count(eos::kAttrObfuscateKey)) {
+      json["crypt"] = xattrs.count(eos::kAttrEncrypted) ? "encrypted" : "obfuscated";
+
+      if (xattrs.count(eos::kAttrEncrypted) && xattrs.count(eos::kAttrEncryptSpace)) {
+        json["cryptspace"] = xattrs[eos::kAttrEncryptSpace];
+      }
+    }
 
     if (fmd_copy->isLink()) {
       json["target"] = fmd_copy->getLink();

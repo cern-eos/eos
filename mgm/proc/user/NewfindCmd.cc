@@ -1186,6 +1186,13 @@ NewfindCmd::ProcessRequest() noexcept
     }
   }
 
+  // With -j, the entries of a listing form a JSON array: the paths, or the
+  // fileinfo of each entry with --fileinfo. The other print options of a
+  // listing are text only.
+  const bool json_listing = WantsJsonOutput() && !mGrpcRequest && !findRequest.count() &&
+                            !findRequest.treecount() && !findRequest.balance() &&
+                            !purge && !purge_atomic && !findRequest.dolayoutstripes();
+
   // This hash is used to calculate the balance of the found files over the
   // filesystems involved
   eos::BalanceCalculator balanceCalculator;
@@ -1406,6 +1413,11 @@ NewfindCmd::ProcessRequest() noexcept
         continue;
       }
 
+      if (json_listing) {
+        PrintPathJson(mOfsOutStream, findResult.path, "");
+        continue;
+      }
+
       printDu(mOfsOutStream, findRequest, cMD, findResult.numContainers,
               findResult.numFiles);
       printPath(mOfsOutStream, findRequest, findResult.path);
@@ -1478,6 +1490,12 @@ NewfindCmd::ProcessRequest() noexcept
         continue;
       }
 
+      if (json_listing) {
+        PrintPathJson(mOfsOutStream, findResult.path,
+                      fMD->isLink() ? fMD->getLink() : "");
+        continue;
+      }
+
       printDu(mOfsOutStream, findRequest, fMD);
 
       if (findRequest.format().length()) {
@@ -1495,6 +1513,11 @@ NewfindCmd::ProcessRequest() noexcept
       printFMD(mOfsOutStream, findRequest, fMD);
       mOfsOutStream << std::endl;
     }
+  }
+
+  // An empty JSON listing is an empty array, not an empty output
+  if (json_listing && !mJsonArrayOpen) {
+    mOfsOutStream << "[]\n";
   }
 
   // Terminates the JSON array of entries, no-op for any other output
@@ -2049,6 +2072,26 @@ NewfindCmd::PrintFileInfoJson(std::ostream& ss, ProcCommand& cmd,
   // @note the trailing newline is written here rather than left to the caller,
   // so that the gRPC streaming path - which appends one itself only when the
   // entry does not end with it - produces the very same bytes.
+  ss << (mJsonArrayOpen ? "," : "[\n");
+  mJsonArrayOpen = true;
+  ss << json << "\n";
+}
+
+//------------------------------------------------------------------------------
+// Append the path of an entry, and the target of a symlink, as a JSON array
+// element
+//------------------------------------------------------------------------------
+void
+NewfindCmd::PrintPathJson(std::ostream& ss, const std::string& path,
+                          const std::string& target)
+{
+  Json::Value json;
+  json["path"] = path;
+
+  if (!target.empty()) {
+    json["target"] = target;
+  }
+
   ss << (mJsonArrayOpen ? "," : "[\n");
   mJsonArrayOpen = true;
   ss << json << "\n";

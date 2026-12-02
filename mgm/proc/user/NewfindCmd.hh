@@ -82,9 +82,9 @@ private:
   bool mGrpcRequest{false};
 
   //----------------------------------------------------------------------------
-  //! Close the JSON array of fileinfo entries, if one was opened
+  //! Close the JSON array of entries, if one was opened
   //!
-  //! Only a JSON '--fileinfo' request ever opens the array, and it is opened
+  //! Only a JSON listing ever opens the array, and it is opened
   //! lazily by its first entry, so that a request reporting no entry at all -
   //! '--count' and friends - keeps its plain output. Anything else gets
   //! nothing back, which is why the traversals can call this unconditionally.
@@ -144,6 +144,13 @@ private:
   //----------------------------------------------------------------------------
   void PrintFileInfoJson(std::ostream& ss, ProcCommand& cmd, const FindResult& find_obj,
                          XrdOucErrInfo& errInfo);
+
+  //----------------------------------------------------------------------------
+  //! Append the path of an entry, and the target of a symlink, as an element
+  //! of the JSON array of entries
+  //----------------------------------------------------------------------------
+  void PrintPathJson(std::ostream& ss, const std::string& path,
+                     const std::string& target);
 
   //----------------------------------------------------------------------------
   //! Print fileinfo data about an entry to the default output stream
