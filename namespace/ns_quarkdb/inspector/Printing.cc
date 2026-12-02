@@ -45,7 +45,7 @@ std::string Printing::escapeNonPrintable(const std::string &str) {
       ss << buff;
     }
   }
-  
+
   return ss.str();
 }
 

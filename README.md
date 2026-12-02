@@ -176,9 +176,9 @@ make rpm
 
 ## Bug Reporting
 
-You can send **EOS** bug reports to <project-eos@cern.ch>. 
-The preferable way, if you have access, is use the online bug tracking 
-system [Jira][2] to submit new problem reports or search for existing ones: 
+You can send **EOS** bug reports to <project-eos@cern.ch>.
+The preferable way, if you have access, is use the online bug tracking
+system [Jira][2] to submit new problem reports or search for existing ones:
 https://its.cern.ch/jira/browse/EOS
 
 ## EOS Community
@@ -188,7 +188,8 @@ users, developers & collaborators at https://eos-community.web.cern.ch/
 
 ## Licence
 
-**EOS - The CERN Disk Storage System**  
+**EOS - The CERN Disk Storage System**
+
 **Copyright (C) 2025 CERN/Switzerland**
 This program is free software: you can redistribute it and/or modify it under
 the terms of the GNU General Public License as published by the Free Software
