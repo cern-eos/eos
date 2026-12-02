@@ -17,24 +17,24 @@ load ../instance
   runtest "### Chown     " unix SUCCESS "" eos chown 0:0 "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/a.txt"
   runtest "### Chown     " unix SUCCESS "" eos chown 0:0 "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/b.txt"
   runtest "### Chown     " unix SUCCESS "" eos chown ${NOBODY_UID}:${NOBODY_GID} "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/c.txt"
-  runtest "### Find      " unix SUCCESS "" eos find -d -flag 750 "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | wc -l | grep -w 1"
-  runtest "### Find      " unix SUCCESS "" eos find -d -nflag 750 "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | wc -l | grep -w 3"
-  runtest "### Find      " unix SUCCESS "" eos find -d -uid ${NOBODY_UID} "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | wc -l | grep -w 1"
-  runtest "### Find      " unix SUCCESS "" eos find -d -nuid ${NOBODY_UID} "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | wc -l | grep -w 3"
-  runtest "### Find      " unix SUCCESS "" eos find -d -gid ${NOBODY_GID} "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | wc -l | grep -w 1"
-  runtest "### Find      " unix SUCCESS "" eos find -d -ngid ${NOBODY_GID} "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | wc -l | grep -w 3"
-  runtest "### Find      " unix SUCCESS "" eos find -f -uid ${NOBODY_UID} "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | wc -l | grep -w 1"
-  runtest "### Find      " unix SUCCESS "" eos find -f -nuid ${NOBODY_UID} "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | wc -l | grep -w 2"
-  runtest "### Find      " unix SUCCESS "" eos find -f -gid ${NOBODY_GID} "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | wc -l | grep -w 1"
-  runtest "### Find      " unix SUCCESS "" eos find -f -ngid ${NOBODY_GID} "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | wc -l | grep -w 2"
+  runtest "### Find      " unix SUCCESS "" eosj find -d -flag 750 "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | jq -e 'length == 1'"
+  runtest "### Find      " unix SUCCESS "" eosj find -d -nflag 750 "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | jq -e 'length == 3'"
+  runtest "### Find      " unix SUCCESS "" eosj find -d -uid ${NOBODY_UID} "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | jq -e 'length == 1'"
+  runtest "### Find      " unix SUCCESS "" eosj find -d -nuid ${NOBODY_UID} "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | jq -e 'length == 3'"
+  runtest "### Find      " unix SUCCESS "" eosj find -d -gid ${NOBODY_GID} "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | jq -e 'length == 1'"
+  runtest "### Find      " unix SUCCESS "" eosj find -d -ngid ${NOBODY_GID} "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | jq -e 'length == 3'"
+  runtest "### Find      " unix SUCCESS "" eosj find -f -uid ${NOBODY_UID} "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | jq -e 'length == 1'"
+  runtest "### Find      " unix SUCCESS "" eosj find -f -nuid ${NOBODY_UID} "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | jq -e 'length == 2'"
+  runtest "### Find      " unix SUCCESS "" eosj find -f -gid ${NOBODY_GID} "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | jq -e 'length == 1'"
+  runtest "### Find      " unix SUCCESS "" eosj find -f -ngid ${NOBODY_GID} "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | jq -e 'length == 2'"
   runtest "### Attr Set  " unix SUCCESS "" eos attr set sys.test=abc "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/a.txt"
   runtest "### Attr Set  " unix SUCCESS "" eos attr set sys.test=def "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/b.txt"
   runtest "### Attr Set  " unix SUCCESS "" eos attr set sys.test=def "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/c.txt"
-  runtest "### Find      " unix SUCCESS "" eos find -f -x sys.test=abc "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | wc -l | grep -w 1"
+  runtest "### Find      " unix SUCCESS "" eosj find -f -x sys.test=abc "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | jq -e 'length == 1'"
   runtest "### Mkdir     " unix SUCCESS "" eos mkdir "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/links/"
   runtest "### Symlink   " unix SUCCESS "" eos file symlink "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/links/a.ln" "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/a.txt"
   runtest "### Symlink   " unix SUCCESS "" eos file symlink -f "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/links/a.ln" "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/a.txt"
-  runtest "### Find      " unix SUCCESS "" eos find "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/links/ | grep -w \"/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/links/a.ln -> /eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/a.txt\""
+  runtest "### Find      " unix SUCCESS "" eosj find "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/links/ | jq -e 'any(.[]; .path == \"/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/links/a.ln\" and .target == \"/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/a.txt\")'"
   runtest "### Rm        " unix SUCCESS "" eos rm "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/links/a.ln"
   runtest "### Upload    " unix SUCCESS "" upload   "$TESTSYSFILE1M" "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/f1" "-ODeos.ruid=0"
   # The tree size is updated after the upload, not at once
@@ -50,15 +50,15 @@ load ../instance
   runtest "### Upload    " unix SUCCESS "" upload "$TESTSYSFILE1K" "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/c.txt"
   runtest "### Upload    " unix SUCCESS "" upload "$TESTSYSFILE1K" "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/c.txt"
   runtest "### Upload    " unix SUCCESS "" upload "$TESTSYSFILE1K" "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/c.txt"
-  runtest "### Find      " unix SUCCESS "" eos find -d "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | wc -l | grep -w 2"
-  runtest "### Find      " unix SUCCESS "" eos find -d --skip-version-dirs "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | wc -l | grep -w 1"
-  runtest "### Find      " unix SUCCESS "" eos find -d --cache --skip-version-dirs "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | wc -l | grep -w 1"
-  runtest "### Find      " unix SUCCESS "" eos find -f "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | wc -l | grep -w 6"
-  runtest "### Find      " unix SUCCESS "" eos find -f --skip-version-dirs "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | wc -l | grep -w 3"
-  runtest "### Find      " unix SUCCESS "" eos find -f --cache --skip-version-dirs "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | wc -l | grep -w 3"
-  runtest "### Find      " unix SUCCESS "" eos find "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | wc -l | grep -w 8"
-  runtest "### Find      " unix SUCCESS "" eos find --skip-version-dirs "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | wc -l | grep -w 4"
-  runtest "### Find      " unix SUCCESS "" eos find --cache --skip-version-dirs "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | wc -l | grep -w 4"
+  runtest "### Find      " unix SUCCESS "" eosj find -d "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | jq -e 'length == 2'"
+  runtest "### Find      " unix SUCCESS "" eosj find -d --skip-version-dirs "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | jq -e 'length == 1'"
+  runtest "### Find      " unix SUCCESS "" eosj find -d --cache --skip-version-dirs "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | jq -e 'length == 1'"
+  runtest "### Find      " unix SUCCESS "" eosj find -f "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | jq -e 'length == 6'"
+  runtest "### Find      " unix SUCCESS "" eosj find -f --skip-version-dirs "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | jq -e 'length == 3'"
+  runtest "### Find      " unix SUCCESS "" eosj find -f --cache --skip-version-dirs "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | jq -e 'length == 3'"
+  runtest "### Find      " unix SUCCESS "" eosj find "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | jq -e 'length == 8'"
+  runtest "### Find      " unix SUCCESS "" eosj find --skip-version-dirs "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | jq -e 'length == 4'"
+  runtest "### Find      " unix SUCCESS "" eosj find --cache --skip-version-dirs "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | jq -e 'length == 4'"
 }
 
 @test "find -j --fileinfo gives one JSON array of all entries" {
@@ -86,10 +86,9 @@ load ../instance
   runtest "### Fileinfo   " unix SUCCESS "" eosj fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest/ | jq -r '.nfiles' | grep -w 3"
 }
 
-@test "Without -j, or without --fileinfo, the output must not change" {
-  # Without -j, or without --fileinfo, the output must not change
+@test "Without -j the output must not change, without --fileinfo -j lists the paths" {
   runtest "### Find      " unix SUCCESS "" eos find -f --skip-version-dirs --fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | grep -c 'keylength.file=' | grep -w 3"
-  runtest "### Find      " unix SUCCESS "" eosj find -f --skip-version-dirs "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | wc -l | grep -w 3"
+  runtest "### Find      " unix SUCCESS "" eosj find -f --skip-version-dirs "/eos/$EOS_TEST_INSTANCE/test/instancetest/findtest | jq -e 'length == 3 and all(.[]; has(\"path\"))'"
 }
 
 @test "names with & or #and# come back unchanged" {

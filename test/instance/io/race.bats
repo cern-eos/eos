@@ -6,8 +6,8 @@ load ../instance
   runtest "### Chmod     " unix SUCCESS "" eos chmod 777 /eos/$EOS_TEST_INSTANCE/test/instancetest/race/
   runtest "### Attr      " unix SUCCESS "" eos attr set sys.forced.checksum=adler /eos/$EOS_TEST_INSTANCE/test/instancetest/race/
   runtest "### Upload    " unix SUCCESS "" upload    "$TESTSYSFILE1K" "/eos/$EOS_TEST_INSTANCE/test/instancetest/race/file.1k" ""
-  runtest "### Checksum  " unix SUCCESS "" eos fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/race/file.1k --checksum | grep 14c30610"
+  runtest "### Checksum  " unix SUCCESS "" eosj fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/race/file.1k | jq -e '.checksumvalue == \"14c30610\"'"
   runtest "### AppendOL  " unix SUCCESS "" overlap "/eos/$EOS_TEST_INSTANCE/test/instancetest/race/file.1k"
-  runtest "### Checksum  " unix SUCCESS "" wait_for 30 eos fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/race/file.1k --checksum | grep fc46d811"
+  runtest "### Checksum  " unix SUCCESS "" wait_for 30 eosj fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/race/file.1k | jq -e '.checksumvalue == \"fc46d811\"'"
   runtest "### Rm        " unix SUCCESS "" eos rm -r /eos/$EOS_TEST_INSTANCE/test/instancetest/race/
 }

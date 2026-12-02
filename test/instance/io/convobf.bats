@@ -39,9 +39,9 @@ setup_file() {
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$CONVOBF_DIR/obfctl" "-ODeos.obfuscate=1"
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$CONVOBF_DIR/obf" "-ODeos.obfuscate=1"
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$CONVOBF_DIR/obfxs" "-ODeos.obfuscate=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$CONVOBF_DIR/plain | grep -c 'Layout: replica' | grep -w 1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$CONVOBF_DIR/plain | grep -c 'Crypt:' | grep -w 0"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$CONVOBF_DIR/obf | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$CONVOBF_DIR/plain | jq -e '.layout == \"replica\"'"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$CONVOBF_DIR/plain | jq -e 'has(\"crypt\") | not'"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$CONVOBF_DIR/obf | jq -e '.crypt == \"obfuscated\"'"
 }
 
 @test "a conversion to another checksum copies without a check" {
@@ -50,12 +50,12 @@ setup_file() {
   runtest "### Convert   " unix SUCCESS "" eos file convert "$CONVOBF_DIR/plainctl plain:1 default scattered md5"
   runtest "### Convert   " unix SUCCESS "" eos file convert "$CONVOBF_DIR/obfctl plain:1 default scattered md5"
   runtest "### Convert   " unix SUCCESS "" wait_for 120 layout_is plain "$CONVOBF_DIR/plainctl" "$CONVOBF_DIR/obfctl"
-  runtest "### Convert   " unix SUCCESS "" eos file info "$CONVOBF_DIR/plainctl | grep -c 'Layout: plain' | grep -w 1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$CONVOBF_DIR/plainctl | grep -c 'Crypt:' | grep -w 0"
+  runtest "### Convert   " unix SUCCESS "" eosj fileinfo "$CONVOBF_DIR/plainctl | jq -e '.layout == \"plain\"'"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$CONVOBF_DIR/plainctl | jq -e 'has(\"crypt\") | not'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/convobf.plainctl" "$CONVOBF_DIR/plainctl"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/convobf.plainctl"
-  runtest "### Convert   " unix SUCCESS "" eos file info "$CONVOBF_DIR/obfctl | grep -c 'Layout: plain' | grep -w 1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$CONVOBF_DIR/obfctl | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Convert   " unix SUCCESS "" eosj fileinfo "$CONVOBF_DIR/obfctl | jq -e '.layout == \"plain\"'"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$CONVOBF_DIR/obfctl | jq -e '.crypt == \"obfuscated\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/convobf.obfctl" "$CONVOBF_DIR/obfctl"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/convobf.obfctl"
 }
@@ -64,7 +64,7 @@ setup_file() {
   # the space obfuscates every new file, proc/conversion included
   runtest "### SpaceAttr " unix SUCCESS "" eos space config default space.attr.sys.file.obfuscate=1
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$CONVOBF_DIR/new"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$CONVOBF_DIR/new | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$CONVOBF_DIR/new | jq -e '.crypt == \"obfuscated\"'"
 }
 
 @test "conversions keeping the checksum, then changing it" {
@@ -78,20 +78,20 @@ setup_file() {
 
 @test "plain stays plain, obfuscated keeps its key, both read back" {
   # a plain file stays plain and an obfuscated one keeps its key, both read back
-  runtest "### Convert   " unix SUCCESS "" eos file info "$CONVOBF_DIR/plain | grep -c 'Layout: plain' | grep -w 1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$CONVOBF_DIR/plain | grep -c 'Crypt:' | grep -w 0"
+  runtest "### Convert   " unix SUCCESS "" eosj fileinfo "$CONVOBF_DIR/plain | jq -e '.layout == \"plain\"'"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$CONVOBF_DIR/plain | jq -e 'has(\"crypt\") | not'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/convobf.plain" "$CONVOBF_DIR/plain"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/convobf.plain"
-  runtest "### Convert   " unix SUCCESS "" eos file info "$CONVOBF_DIR/obf | grep -c 'Layout: plain' | grep -w 1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$CONVOBF_DIR/obf | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Convert   " unix SUCCESS "" eosj fileinfo "$CONVOBF_DIR/obf | jq -e '.layout == \"plain\"'"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$CONVOBF_DIR/obf | jq -e '.crypt == \"obfuscated\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/convobf.obf" "$CONVOBF_DIR/obf"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/convobf.obf"
-  runtest "### Convert   " unix SUCCESS "" eos file info "$CONVOBF_DIR/plainxs | grep -c 'Layout: plain' | grep -w 1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$CONVOBF_DIR/plainxs | grep -c 'Crypt:' | grep -w 0"
+  runtest "### Convert   " unix SUCCESS "" eosj fileinfo "$CONVOBF_DIR/plainxs | jq -e '.layout == \"plain\"'"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$CONVOBF_DIR/plainxs | jq -e 'has(\"crypt\") | not'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/convobf.plainxs" "$CONVOBF_DIR/plainxs"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/convobf.plainxs"
-  runtest "### Convert   " unix SUCCESS "" eos file info "$CONVOBF_DIR/obfxs | grep -c 'Layout: plain' | grep -w 1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$CONVOBF_DIR/obfxs | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Convert   " unix SUCCESS "" eosj fileinfo "$CONVOBF_DIR/obfxs | jq -e '.layout == \"plain\"'"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$CONVOBF_DIR/obfxs | jq -e '.crypt == \"obfuscated\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/convobf.obfxs" "$CONVOBF_DIR/obfxs"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/convobf.obfxs"
 }
@@ -100,16 +100,16 @@ setup_file() {
   # with a key on the space, the copy is not encrypted with it either
   runtest "### SpaceKey  " unix SUCCESS "" eos space config default "space.encryptionkey=$CONVOBF_KEY" --no-confirmation
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$CONVOBF_DIR/enc"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$CONVOBF_DIR/enc | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$CONVOBF_DIR/enc | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
   runtest "### Convert   " unix SUCCESS "" eos file convert "$CONVOBF_DIR/plainkey plain:1 default scattered md5"
   runtest "### Convert   " unix SUCCESS "" eos file convert "$CONVOBF_DIR/enc plain:1 default scattered md5"
   runtest "### Convert   " unix SUCCESS "" wait_for 120 layout_is plain "$CONVOBF_DIR/plainkey" "$CONVOBF_DIR/enc"
-  runtest "### Convert   " unix SUCCESS "" eos file info "$CONVOBF_DIR/plainkey | grep -c 'Layout: plain' | grep -w 1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$CONVOBF_DIR/plainkey | grep -c 'Crypt:' | grep -w 0"
+  runtest "### Convert   " unix SUCCESS "" eosj fileinfo "$CONVOBF_DIR/plainkey | jq -e '.layout == \"plain\"'"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$CONVOBF_DIR/plainkey | jq -e 'has(\"crypt\") | not'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/convobf.plainkey" "$CONVOBF_DIR/plainkey"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/convobf.plainkey"
-  runtest "### Convert   " unix SUCCESS "" eos file info "$CONVOBF_DIR/enc | grep -c 'Layout: plain' | grep -w 1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$CONVOBF_DIR/enc | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Convert   " unix SUCCESS "" eosj fileinfo "$CONVOBF_DIR/enc | jq -e '.layout == \"plain\"'"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$CONVOBF_DIR/enc | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/convobf.enc" "$CONVOBF_DIR/enc"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/convobf.enc"
   runtest "### KeyRm     " unix SUCCESS "" eos space config default space.encryptionkey=remove --no-confirmation

@@ -11,23 +11,23 @@ load ../instance
 }
 
 @test "the space and directory policies give the layout" {
-  runtest "### Grep      " unix SUCCESS "" eos file info "/eos/$EOS_TEST_INSTANCE/test/instancetest/policies/p1| grep plain | wc -l | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/policies/p1 | jq -e '.layout == \"plain\"'"
   runtest "### Policy    " unix SUCCESS "" eos space config default space.policy.layout=replica
   runtest "### Policy    " unix SUCCESS "" eos space config default space.policy.nstripes=2
-  runtest "### Grep      " unix SUCCESS "" eos space status "default | grep policy.layout | wc -l | grep -w 1"
-  runtest "### Grep      " unix SUCCESS "" eos space status "default | grep policy.nstripes | wc -l | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj space status "default | jq -e '(.result[0].policy.layout | tostring) == \"replica\"'"
+  runtest "### Grep      " unix SUCCESS "" eosj space status "default | jq -e '(.result[0].policy.nstripes | tostring) == \"2\"'"
   runtest "### Upload    " unix SUCCESS "" upload    "/etc/passwd" "/eos/$EOS_TEST_INSTANCE/test/instancetest/policies/p2" "-ODeos.space=default"
-  runtest "### Grep      " unix SUCCESS "" eos file info "/eos/$EOS_TEST_INSTANCE/test/instancetest/policies/p2| grep replica | wc -l | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/policies/p2 | jq -e '.layout == \"replica\"'"
   runtest "### Policy    " unix SUCCESS "" eos space config default space.policy.checksum=adler
-  runtest "### Grep      " unix SUCCESS "" eos space status "default | grep policy.checksum | wc -l | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj space status "default | jq -e '(.result[0].policy.checksum | tostring) == \"adler\"'"
   runtest "### Upload    " unix SUCCESS "" upload    "/etc/passwd" "/eos/$EOS_TEST_INSTANCE/test/instancetest/policies/p3" "-ODeos.space=default"
-  runtest "### Grep      " unix SUCCESS "" eos file info "/eos/$EOS_TEST_INSTANCE/test/instancetest/policies/p3| grep adler | wc -l | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/policies/p3 | jq -e '.checksumtype == \"adler\"'"
   runtest "### Policy    " unix SUCCESS "" eos space config default space.policy.blocksize=1M
-  runtest "### Grep      " unix SUCCESS "" eos space status "default | grep policy.blocksize | wc -l | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj space status "default | jq -e '(.result[0].policy.blocksize | tostring) == \"1M\"'"
   runtest "### Upload    " unix SUCCESS "" upload    "/etc/passwd" "/eos/$EOS_TEST_INSTANCE/test/instancetest/policies/p4" "-ODeos.space=default"
-  runtest "### Grep      " unix SUCCESS "" eos file info "/eos/$EOS_TEST_INSTANCE/test/instancetest/policies/p4| grep 1M | wc -l | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/policies/p4 | jq -e '.blocksize == 1048576'"
   runtest "### Policy    " unix SUCCESS "" eos space config default space.policy.blockchecksum=crc32c
-  runtest "### Grep      " unix SUCCESS "" eos space status "default | grep policy.blockchecksum | wc -l | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj space status "default | jq -e '(.result[0].policy.blockchecksum | tostring) == \"crc32c\"'"
   runtest "### Upload    " unix SUCCESS "" upload    "/etc/passwd" "/eos/$EOS_TEST_INSTANCE/test/instancetest/policies/p5" "-ODeos.space=default"
   runtest "### Policy    " unix SUCCESS "" eos space config default space.policy.layout=remove
   runtest "### Policy    " unix SUCCESS "" eos space config default space.policy.nstripes=remove

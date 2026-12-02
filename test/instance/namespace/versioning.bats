@@ -9,7 +9,7 @@ VERSIONING_SKIP="/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/duringskip
   runtest "### Mkdir     " unix SUCCESS "" eos mkdir "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning"
   runtest "### Chmod     " unix SUCCESS "" eos chmod "777" "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning"
   runtest "### Mkdir     " unix SUCCESS "EOSROLE='-r ${NOBODY_UID} ${NOBODY_GID}'" eos mkdir "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/.sys.v#.bla"
-  runtest "### Attr Ls   " unix SUCCESS "EOSROLE='-r ${NOBODY_UID} ${NOBODY_GID}'" eos attr ls "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/.sys.v#.bla | wc -l | grep -w 1"
+  runtest "### Attr Ls   " unix SUCCESS "EOSROLE='-r ${NOBODY_UID} ${NOBODY_GID}'" eosj attr ls "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/.sys.v#.bla | jq -r '.attr.ls[] | paths(scalars) | join(\".\")' | wc -l | grep -w 1"
   runtest "### Rmdir     " unix SUCCESS "EOSROLE='-r ${NOBODY_UID} ${NOBODY_GID}'" eos rmdir "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/.sys.v#.bla"
   runtest "### Attr Set  " unix SUCCESS "" eos attr set sys.versioning=3 /eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/
   runtest "### Upload    " unix SUCCESS "EOSROLE='-r ${NOBODY_UID} ${NOBODY_GID}'" eos cp "/etc/passwd" "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/passwd"
@@ -53,8 +53,8 @@ VERSIONING_SKIP="/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/duringskip
   runtest "### Upload    " unix SUCCESS "EOSROLE='-r ${NOBODY_UID} ${NOBODY_GID}'" eos cp "--atomic /etc/passwd" "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/passwd.atomic"
   runtest "### Upload    " unix SUCCESS "EOSROLE='-r ${NOBODY_UID} ${NOBODY_GID}'" eos cp "--atomic /etc/passwd" "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/passwd.atomic"
   runtest "### SpaceAttr " unix SUCCESS "" eos space config rm default space.attr.sys.versiontest
-  runtest "### Attr Get  " unix ERROR "" eos attr get sys.versiontest "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/passwd | grep space"
-  runtest "### Attr Get  " unix ERROR "" eos attr get sys.versiontest "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/passwd.atomic | grep space"
+  runtest "### Attr Get  " unix ERROR "" eosj attr get sys.versiontest "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/passwd | jq -r '.attr.get[].sys.versiontest // empty' | grep space"
+  runtest "### Attr Get  " unix ERROR "" eosj attr get sys.versiontest "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/passwd.atomic | jq -r '.attr.get[].sys.versiontest // empty' | grep space"
 }
 
 @test "a new version does not take the tape metadata" {
@@ -71,7 +71,7 @@ VERSIONING_SKIP="/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/duringskip
 @test "an atomic commit keeps a forced ETag, a new version not" {
   # the commit of an atomic upload keeps a forced ETag, a new version must not
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/etag" "-ODeos.etag=versiontag\&eos.atomic=1"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get sys.tmp.etag "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/etag | grep versiontag"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get sys.tmp.etag "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/etag | jq -r '.attr.get[].sys.tmp.etag // empty' | grep versiontag"
   runtest "### Upload    " unix SUCCESS "" upload "/etc/group" "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/etag" "-ODeos.atomic=1"
   runtest "### Attr Get  " unix ERROR "" eos attr get sys.tmp.etag "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/etag"
 }
@@ -92,17 +92,17 @@ VERSIONING_SKIP="/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/duringskip
   runtest "### Ls        " unix SUCCESS "" eos ls "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/.sys.v#.during | wc -l | grep -w 1"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/versioning.during" "$VERSIONING_DURING"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/versioning.during"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get sys.app.lock "$VERSIONING_DURING | grep -F 'expires:${VERSIONING_REFRESH},'"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.iop.lock "$VERSIONING_DURING | grep after"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.changed "$VERSIONING_DURING | grep after"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.added "$VERSIONING_DURING | grep after"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get sys.app.lock "$VERSIONING_DURING | jq -r '.attr.get[].sys.app.lock // empty' | grep -F 'expires:${VERSIONING_REFRESH},'"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.iop.lock "$VERSIONING_DURING | jq -r '.attr.get[].user.iop.lock // empty' | grep after"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.changed "$VERSIONING_DURING | jq -r '.attr.get[].user.changed // empty' | grep after"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.added "$VERSIONING_DURING | jq -r '.attr.get[].user.added // empty' | grep after"
   runtest "### Attr Get  " unix ERROR   "" eos attr get user.removed "$VERSIONING_DURING"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.given "$VERSIONING_DURING | grep fromcgi"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.given "$VERSIONING_DURING | jq -r '.attr.get[].user.given // empty' | grep fromcgi"
   # a lock released while the upload is open no longer guards the new version
   runtest "### Atomic    " unix SUCCESS "" atomic_upload_during "/etc/passwd" "$VERSIONING_DURING" "eos.app=wopi_test" lock_release
   runtest "### Attr Get  " unix ERROR   "" eos attr get sys.app.lock "$VERSIONING_DURING"
   runtest "### Attr Get  " unix ERROR   "" eos attr get user.iop.lock "$VERSIONING_DURING"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.changed "$VERSIONING_DURING | grep after"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.changed "$VERSIONING_DURING | jq -r '.attr.get[].user.changed // empty' | grep after"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$VERSIONING_DURING" "-ODeos.app=other_app"
   # a file removed while the upload is open gives no xattrs to the new one
   runtest "### Atomic    " unix SUCCESS "" atomic_upload_during "/etc/passwd" "$VERSIONING_DURING" "eos.app=wopi_test" file_remove
@@ -115,11 +115,11 @@ VERSIONING_SKIP="/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/duringskip
   runtest "### Attr Set  " unix SUCCESS "" eos attr set sys.eval.useracl=1 "$VERSIONING_DURING"
   runtest "### Attr Set  " unix SUCCESS "" eos attr set user.acl=u:2:r "$VERSIONING_DURING"
   runtest "### Atomic    " unix SUCCESS "" atomic_upload_during "/etc/group" "$VERSIONING_DURING" "eos.app=wopi_test&eos.xattr=user.acl=u:4:r" acl_change
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.acl "$VERSIONING_DURING | grep -F 'u:3:r'"
-  runtest "### Attr Get  " unix ERROR   "" eos attr get user.acl "$VERSIONING_DURING | grep -F 'u:4:r'"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.acl "$VERSIONING_DURING | jq -r '.attr.get[].user.acl // empty' | grep -F 'u:3:r'"
+  runtest "### Attr Get  " unix ERROR   "" eosj attr get user.acl "$VERSIONING_DURING | jq -r '.attr.get[].user.acl // empty' | grep -F 'u:4:r'"
   runtest "### Atomic    " unix SUCCESS "" atomic_upload_during "/etc/passwd" "$VERSIONING_DURING" "eos.app=wopi_test" acl_remove
   runtest "### Attr Get  " unix ERROR   "" eos attr get user.acl "$VERSIONING_DURING"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get sys.eval.useracl "$VERSIONING_DURING | grep 1"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get sys.eval.useracl "$VERSIONING_DURING | jq -r '.attr.get[].sys.eval.useracl // empty' | grep 1"
   runtest "### Attr Set  " unix SUCCESS "" eos attr set user.acl=u:2:r "$VERSIONING_DURING"
   runtest "### Atomic    " unix SUCCESS "" atomic_upload_during "/etc/group" "$VERSIONING_DURING" "eos.app=wopi_test" file_remove
   runtest "### Attr Get  " unix ERROR   "" eos attr get user.acl "$VERSIONING_DURING"
@@ -138,12 +138,12 @@ VERSIONING_SKIP="/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/duringskip
   runtest "### Taken     " unix SUCCESS "" version_names_take "$VERSIONING_TAKEN/file"
   runtest "### Atomic    " unix SUCCESS "" upload_discarded "/etc/passwd" "$VERSIONING_TAKEN/file" "-ODeos.atomic=1"
   runtest "### Kept      " unix SUCCESS "" version_names_file_kept "$VERSIONING_TAKEN/file"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.acl "$VERSIONING_TAKEN/file | grep -F 'u:2:r'"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get sys.eval.useracl "$VERSIONING_TAKEN/file | grep 1"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.acl "$VERSIONING_TAKEN/file | jq -r '.attr.get[].user.acl // empty' | grep -F 'u:2:r'"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get sys.eval.useracl "$VERSIONING_TAKEN/file | jq -r '.attr.get[].sys.eval.useracl // empty' | grep 1"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/versioning.taken.file" "$VERSIONING_TAKEN/file"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/versioning.taken.file"
   runtest "### Ls        " unix SUCCESS "" eos ls "$VERSIONING_TAKEN/.sys.v#.file | wc -l | grep -w 7"
-  runtest "### Ls        " unix SUCCESS "" eos ls "-a $VERSIONING_TAKEN | grep -cF '.sys.a#.' | grep -w 0"
+  runtest "### Ls        " unix SUCCESS "" eosj ls "-a $VERSIONING_TAKEN | jq -e 'all(.ls[].name; contains(\".sys.a#.\") | not)'"
   runtest "### Rm        " unix SUCCESS "" eos rm -r "$VERSIONING_TAKEN"
   # an application lock, set the way the wopiserver does, is carried over onto a
   # new version and keeps guarding it - at open and at the commit of an atomic upload
@@ -154,8 +154,8 @@ VERSIONING_SKIP="/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/duringskip
   runtest "### Overwrite " unix ERROR   "" upload "/etc/group" "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/wopilock" "-ODeos.app=other_app"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/wopilock" "-ODeos.app=wopi_test"
   runtest "### Ls        " unix SUCCESS "" eos ls "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/.sys.v#.wopilock | wc -l | grep -w 1"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get sys.app.lock "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/wopilock | grep -F 'expires:${WOPILOCK_EXPIRES},type:shared,owner:*:wopi_test'"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.iop.lock "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/wopilock | grep wopilockid"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get sys.app.lock "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/wopilock | jq -r '.attr.get[].sys.app.lock // empty' | grep -F 'expires:${WOPILOCK_EXPIRES},type:shared,owner:*:wopi_test'"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.iop.lock "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/wopilock | jq -r '.attr.get[].user.iop.lock // empty' | grep wopilockid"
   runtest "### Overwrite " unix ERROR   "" upload "/etc/passwd" "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/wopilock" "-ODeos.app=other_app"
   # a FUSE state saying the file is open lets any application past the lock, a
   # new version must not inherit it
@@ -165,8 +165,8 @@ VERSIONING_SKIP="/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/duringskip
   runtest "### Overwrite " unix ERROR   "" upload "/etc/group" "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/wopilock" "-ODeos.app=other_app"
   runtest "### Overwrite " unix ERROR   "" upload "/etc/group" "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/wopilock" "-ODeos.app=other_app\&eos.atomic=1"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/wopilock" "-ODeos.app=wopi_test\&eos.atomic=1"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get sys.app.lock "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/wopilock | grep -F 'expires:${WOPILOCK_EXPIRES},type:shared,owner:*:wopi_test'"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.iop.lock "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/wopilock | grep wopilockid"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get sys.app.lock "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/wopilock | jq -r '.attr.get[].sys.app.lock // empty' | grep -F 'expires:${WOPILOCK_EXPIRES},type:shared,owner:*:wopi_test'"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.iop.lock "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/wopilock | jq -r '.attr.get[].user.iop.lock // empty' | grep wopilockid"
   runtest "### Overwrite " unix ERROR   "" upload "/etc/passwd" "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/wopilock" "-ODeos.app=other_app"
   # eos.versioning=0, which the wopiserver sends within its noversiongraceperiod,
   # only skips the new version: the previous versions, the attributes of their
@@ -176,8 +176,8 @@ VERSIONING_SKIP="/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/duringskip
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/passwd" "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/wopilock" "-ODeos.app=wopi_test\&eos.versioning=0"
   runtest "### Stat      " unix SUCCESS "" meta stat "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/.sys.v#.wopilock"
   runtest "### Ls        " unix SUCCESS "" eos ls "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/.sys.v#.wopilock | wc -l | grep -w $WOPILOCK_VERSIONS"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get sys.app.lock "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/wopilock | grep -F 'expires:${WOPILOCK_EXPIRES},type:shared,owner:*:wopi_test'"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.iop.lock "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/wopilock | grep wopilockid"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get sys.app.lock "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/wopilock | jq -r '.attr.get[].sys.app.lock // empty' | grep -F 'expires:${WOPILOCK_EXPIRES},type:shared,owner:*:wopi_test'"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.iop.lock "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/wopilock | jq -r '.attr.get[].user.iop.lock // empty' | grep wopilockid"
   runtest "### Overwrite " unix ERROR   "" upload "/etc/group" "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/wopilock" "-ODeos.app=other_app"
   runtest "### Overwrite " unix ERROR   "" upload "/etc/group" "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/wopilock" "-ODeos.app=other_app\&eos.versioning=0"
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/noversion"
@@ -188,8 +188,8 @@ VERSIONING_SKIP="/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/duringskip
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/passwd" "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/noversion" "-ODeos.versioning=0"
   runtest "### Stat      " unix SUCCESS "" meta stat "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/.sys.v#.noversion"
   runtest "### Ls        " unix SUCCESS "" eos ls "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/.sys.v#.noversion | wc -l | grep -w 1"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.vfolder "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/.sys.v#.noversion | grep kept"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.keep "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/noversion | grep kept"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.vfolder "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/.sys.v#.noversion | jq -r '.attr.get[].user.vfolder // empty' | grep kept"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.keep "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/noversion | jq -r '.attr.get[].user.keep // empty' | grep kept"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/versioning.noversion" "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/noversion"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/versioning.noversion"
   # also for an atomic upload
@@ -201,8 +201,8 @@ VERSIONING_SKIP="/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/duringskip
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/passwd" "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/noversiona" "-ODeos.versioning=0\&eos.atomic=1"
   runtest "### Stat      " unix SUCCESS "" meta stat "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/.sys.v#.noversiona"
   runtest "### Ls        " unix SUCCESS "" eos ls "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/.sys.v#.noversiona | wc -l | grep -w 1"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.vfolder "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/.sys.v#.noversiona | grep kept"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.keep "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/noversiona | grep kept"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.vfolder "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/.sys.v#.noversiona | jq -r '.attr.get[].user.vfolder // empty' | grep kept"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.keep "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/noversiona | jq -r '.attr.get[].user.keep // empty' | grep kept"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/versioning.noversiona" "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/noversiona"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/versioning.noversiona"
   # and what changes on the file while the atomic upload is open is neither lost
@@ -218,16 +218,16 @@ VERSIONING_SKIP="/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/duringskip
   runtest "### Ls        " unix SUCCESS "" eos ls "/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/.sys.v#.duringskip | wc -l | grep -w 1"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/versioning.duringskip" "$VERSIONING_SKIP"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/versioning.duringskip"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get sys.app.lock "$VERSIONING_SKIP | grep -F 'expires:${VERSIONING_REFRESH},'"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.iop.lock "$VERSIONING_SKIP | grep after"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.changed "$VERSIONING_SKIP | grep after"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.added "$VERSIONING_SKIP | grep after"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get sys.app.lock "$VERSIONING_SKIP | jq -r '.attr.get[].sys.app.lock // empty' | grep -F 'expires:${VERSIONING_REFRESH},'"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.iop.lock "$VERSIONING_SKIP | jq -r '.attr.get[].user.iop.lock // empty' | grep after"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.changed "$VERSIONING_SKIP | jq -r '.attr.get[].user.changed // empty' | grep after"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.added "$VERSIONING_SKIP | jq -r '.attr.get[].user.added // empty' | grep after"
   runtest "### Attr Get  " unix ERROR   "" eos attr get user.removed "$VERSIONING_SKIP"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.given "$VERSIONING_SKIP | grep fromcgi"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.given "$VERSIONING_SKIP | jq -r '.attr.get[].user.given // empty' | grep fromcgi"
   runtest "### Atomic    " unix SUCCESS "" atomic_upload_during "/etc/group" "$VERSIONING_SKIP" "eos.app=wopi_test&eos.versioning=0" lock_release
   runtest "### Attr Get  " unix ERROR   "" eos attr get sys.app.lock "$VERSIONING_SKIP"
   runtest "### Attr Get  " unix ERROR   "" eos attr get user.iop.lock "$VERSIONING_SKIP"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.changed "$VERSIONING_SKIP | grep after"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.changed "$VERSIONING_SKIP | jq -r '.attr.get[].user.changed // empty' | grep after"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/passwd" "$VERSIONING_SKIP" "-ODeos.app=other_app\&eos.versioning=0"
   runtest "### Atomic    " unix SUCCESS "" atomic_upload_during "/etc/group" "$VERSIONING_SKIP" "eos.app=wopi_test&eos.versioning=0" file_remove
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/versioning.removedskip" "$VERSIONING_SKIP"
@@ -236,11 +236,11 @@ VERSIONING_SKIP="/eos/$EOS_TEST_INSTANCE/test/instancetest/versioning/duringskip
   runtest "### Attr Set  " unix SUCCESS "" eos attr set sys.eval.useracl=1 "$VERSIONING_SKIP"
   runtest "### Attr Set  " unix SUCCESS "" eos attr set user.acl=u:2:r "$VERSIONING_SKIP"
   runtest "### Atomic    " unix SUCCESS "" atomic_upload_during "/etc/passwd" "$VERSIONING_SKIP" "eos.versioning=0&eos.xattr=user.acl=u:4:r" acl_change
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.acl "$VERSIONING_SKIP | grep -F 'u:3:r'"
-  runtest "### Attr Get  " unix ERROR   "" eos attr get user.acl "$VERSIONING_SKIP | grep -F 'u:4:r'"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.acl "$VERSIONING_SKIP | jq -r '.attr.get[].user.acl // empty' | grep -F 'u:3:r'"
+  runtest "### Attr Get  " unix ERROR   "" eosj attr get user.acl "$VERSIONING_SKIP | jq -r '.attr.get[].user.acl // empty' | grep -F 'u:4:r'"
   runtest "### Atomic    " unix SUCCESS "" atomic_upload_during "/etc/group" "$VERSIONING_SKIP" "eos.versioning=0" acl_remove
   runtest "### Attr Get  " unix ERROR   "" eos attr get user.acl "$VERSIONING_SKIP"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get sys.eval.useracl "$VERSIONING_SKIP | grep 1"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get sys.eval.useracl "$VERSIONING_SKIP | jq -r '.attr.get[].sys.eval.useracl // empty' | grep 1"
   runtest "### Attr Set  " unix SUCCESS "" eos attr set user.acl=u:2:r "$VERSIONING_SKIP"
   runtest "### Atomic    " unix SUCCESS "" atomic_upload_during "/etc/passwd" "$VERSIONING_SKIP" "eos.versioning=0" file_remove
   runtest "### Attr Get  " unix ERROR   "" eos attr get user.acl "$VERSIONING_SKIP"

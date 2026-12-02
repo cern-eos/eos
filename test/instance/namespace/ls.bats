@@ -11,23 +11,30 @@ lsOptTestDir="/eos/$EOS_TEST_INSTANCE/test/instancetest/ls_option_test"
 @test "ls of a directory and of a pattern" {
   # General case
   runtest "### Ls          " unix SUCCESS "" eos ls "$lsTestDir"
-  runtest "### Ls          " unix SUCCESS "" eos ls "$lsTestDir | wc -l | grep 0"
+  runtest "### Ls          " unix SUCCESS "" eosj ls "$lsTestDir | jq -e '.ls | length == 0'"
   runtest "### Touch       " unix SUCCESS "" eos touch "$lsTestDir/fic1.txt"
   runtest "### Touch       " unix SUCCESS "" eos touch "$lsTestDir/fic2.txt"
   runtest "### Touch       " unix SUCCESS "" eos touch "$lsTestDir/fic3.txt"
   runtest "### Mkdir       " unix SUCCESS "" eos mkdir "$lsTestDir/dir1"
   runtest "### Mkdir       " unix SUCCESS "" eos mkdir "$lsTestDir/dir2"
   runtest "### Mkdir       " unix SUCCESS "" eos mkdir "$lsTestDir/dir3"
-  runtest "### Ls          " unix SUCCESS "" eos ls "$lsTestDir/ | wc -l | grep 6"
-  runtest "### Ls          " unix SUCCESS "" eos ls "$lsTestDir/fic*.txt | wc -l | grep 3"
+  runtest "### Ls          " unix SUCCESS "" eosj ls "$lsTestDir/ | jq -e '.ls | length == 6'"
+  runtest "### Ls          " unix SUCCESS "" eosj ls "$lsTestDir/fic*.txt | jq -e '.ls | length == 3'"
+  runtest "### Ls json     " unix SUCCESS "" eosj ls "$lsTestDir/ | jq -e '[.ls[].name] | sort == [\"dir1\", \"dir2\", \"dir3\", \"fic1.txt\", \"fic2.txt\", \"fic3.txt\"]'"
+  runtest "### Ls json     " unix SUCCESS "" eosj ls -l "$lsTestDir/fic1.txt | jq -e '.ls | length == 1 and .[0].name == \"fic1.txt\" and .[0].size == 0'"
   runtest "### Ls          " unix ERROR "" eos ls -N "$lsTestDir/fic*.txt"
+}
+
+@test "eos -j exits with the error of the command" {
+  runtest "### Ls json   " unix 2 "" eosj ls "/eos/$EOS_TEST_INSTANCE/test/instancetest/no-such-dir"
+  runtest "### Attr json " unix 61 "" eosj attr get user.no-such-key "/eos/$EOS_TEST_INSTANCE/test"
 }
 
 @test "ls with globbing characters" {
   # Globbing cases
   runtest "### Touch       " unix SUCCESS "" command eos touch "$lsTestDir/regexx*p.tt\.ern"
   runtest "### Touch       " unix SUCCESS "" command eos touch "$lsTestDir/"'number{1..3}test.txt'
-  runtest "### Ls          " unix SUCCESS "" eos ls "$lsTestDir/number\{1..3\}test.txt | wc -l | grep 1"
+  runtest "### Ls          " unix SUCCESS "" eosj ls "$lsTestDir/number\{1..3\}test.txt | jq -e '.ls | length == 1'"
   runtest "### Ls          " unix ERROR "" command eos ls "$lsTestDir/regexx*p.tt\.ern"
   runtest "### Ls          " unix SUCCESS "" command eos ls --no-globbing "$lsTestDir/regexx*p.tt\.ern"
   runtest "### Ls          " unix SUCCESS "" command eos ls -N "$lsTestDir/regexx*p.tt\.ern"
@@ -117,7 +124,7 @@ lsOptTestDir="/eos/$EOS_TEST_INSTANCE/test/instancetest/ls_option_test"
 @test "'-d' lists the directory itself instead of its content" {
   # '-d' lists the directory itself instead of its content
   runtest "### Ls -d       " unix SUCCESS "" eos ls "-d $lsOptTestDir | grep -qx ls_option_test"
-  runtest "### Ls -ld      " unix SUCCESS "" eos ls "-ld $lsOptTestDir | wc -l | grep -qx 1"
+  runtest "### Ls -ld      " unix SUCCESS "" eosj ls "-ld $lsOptTestDir | jq -e '.ls | length == 1'"
   runtest "### Ls -ld      " unix SUCCESS "" eos ls "-ld $lsOptTestDir | grep -q '^d'"
 }
 

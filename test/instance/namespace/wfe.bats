@@ -22,8 +22,8 @@ WFEDIR="/eos/$EOS_TEST_INSTANCE/test/instancetest/wfe"
 @test "async events of an unknown action end in g/" {
   # Async events. A 'noop' action is an unknown method, its job ends in g/.
   # Workflow names are unique per run, entries of earlier runs stay for keepTIME.
-  WFE_NTX=$(command eos -b root://$EOS_TEST_REDIRECTOR space status default 2>/dev/null | awk '$1 == "wfe.ntx" {print $3}')
-  WFE_MAXPENDING=$(command eos -b root://$EOS_TEST_REDIRECTOR space status default 2>/dev/null | awk '$1 == "wfe.maxpending" {print $3}')
+  WFE_NTX=$(space_value default wfe.ntx)
+  WFE_MAXPENDING=$(space_value default wfe.maxpending)
   # queued in q/, dispatched and moved to g/
   runtest "### Attr      " unix SUCCESS "" eos attr set sys.workflow.asynctest.async$$=noop "$WFEDIR"
   runtest "### Workflow  " unix SUCCESS "" wfe_trigger "$WFEDIR" async$$ asynctest 1

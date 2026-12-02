@@ -37,6 +37,7 @@ load ../instance
   runtest "### Account   " unix SUCCESS "" eos space config "rm default space.account.reads"
   runtest "### Fileinfo   " unix SUCCESS "" eosj fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/fileinfo/file\&symbol | jq -r '.name' | grep -w 'file\&symbol'"
   runtest "### Fileinfo   " unix SUCCESS "" eosj fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/fileinfo/dirB/ | jq -r '.xattr' | grep -w 'user.attr.key' | grep -w value"
+  runtest "### Fileinfo   " unix SUCCESS "" eosj fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/fileinfo/ | jq -e 'has(\"children\") | not'"
   runtest "### Fileinfo   " unix SUCCESS "" eosj fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/fileinfo/dirA/fileA -m | jq -r '.nstripes' | grep -w 2"
 }
 

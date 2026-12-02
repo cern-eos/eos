@@ -34,7 +34,7 @@ setup_file() {
 
   # In $r/w the delete workflow holds rm, and the removal of a rename target,
   # for 3 s. In $r/wc the create workflow refuses each create.
-  wfe=$(eos space status default -m | tr ' ' '\n' | sed -n 's/^wfe=//p')
+  wfe=$(space_value default wfe)
   export wfe
   eos space config default space.wfe=on >/dev/null
   eos mkdir $r/w && eos chmod 777 $r/w >/dev/null
@@ -100,7 +100,7 @@ teardown_file() {
 }
 
 @test "1 copy of the renamed file is left" {
-  [ $(eos ls $r | grep -c "^mv") = 1 ]
+  [ $(json '[.ls[].name | select(startswith("mv"))] | length' ls $r) = 1 ]
 }
 
 @test "renames of 8 files onto one name: 1 or more of 8 succeed" {
@@ -113,7 +113,7 @@ teardown_file() {
 # target are 9 minus the successes
 @test "the renames onto one name keep the files" {
   ok=$(cat $logs/ok)
-  n=$(eos ls $r | grep -cE "^(s[1-8]|target)$" || true)
+  n=$(json '[.ls[].name | select(test("^(s[1-8]|target)$"))] | length' ls $r)
   echo "$n left after $ok moves"
   [ $n = $((9 - ok)) ]
 }
@@ -127,7 +127,7 @@ teardown_file() {
 
 @test "the renamed directories stay reachable" {
   for k in $(seq 1 8); do
-    [ $(eos find -d $r/c$k | wc -l) = 3 ]
+    [ $(json length find -d $r/c$k) = 3 ]
   done
 }
 
@@ -145,7 +145,7 @@ teardown_file() {
 }
 
 @test "each moved file exists once" {
-  [ $(eos find -f $r | grep -cE "/f[1-8]$") = 8 ]
+  [ $(json '[.[].path | select(test("/f[1-8]$"))] | length' find -f $r) = 8 ]
 }
 
 @test "restores of one recycle bin entry: 1 of 4 succeed" {
@@ -166,7 +166,7 @@ teardown_file() {
 }
 
 @test "the touched file exists once" {
-  [ $(eos ls $r | grep -cx touch) = 1 ]
+  [ $(json '[.ls[].name | select(. == "touch")] | length' ls $r) = 1 ]
 }
 
 # If both succeed, x has no parent
@@ -278,7 +278,7 @@ teardown_file() {
       e=${e%% -> *}
       l=$(md_field "$e" target)
       if [ -z "$l" ]; then n=$((n + 1)); else eos stat $l >/dev/null 2>&1 || echo "$e -> $l dangles"; fi
-    done < <(eos find -f $r/rs$k)
+    done < <(json '.[].path' find -f $r/rs$k)
     [ $n = 1 ] || echo "rs$k has $n files"
   done)
   [ -z "$bad" ] || { echo "$bad"; return 1; }
@@ -309,7 +309,7 @@ teardown_file() {
   done
   sleep 2
   bad=$(for k in $(seq 1 8); do
-    [ $(eos find -d $r/fm$k | wc -l) = 3 ] || echo "fm$k is cut off"
+    [ $(json length find -d $r/fm$k) = 3 ] || echo "fm$k is cut off"
   done)
   [ -z "$bad" ] || { echo "$bad"; return 1; }
 }
@@ -428,7 +428,7 @@ teardown_file() {
   sleep 5
   bad=$(for k in $(seq 1 8); do
     [ "$(qflags $r/qn$k)" = 0 ] || echo "qn$k is still a quota node"
-    if eos quota ls -m | grep -qF "space=$r/qn$k/"; then echo "qn$k is still listed"; fi
+    [ "$(quota_entries $r/qn$k/)" = 0 ] || echo "qn$k is still listed"
   done)
   [ -z "$bad" ] || { echo "$bad"; return 1; }
 }
@@ -451,7 +451,7 @@ teardown_file() {
     together "qset $r/qs$k" "sleep $t; xrdfs $url rmdir $r/qs$k" >/dev/null
   done
   bad=$(for k in $(seq 1 16); do
-    n=$(eos quota ls -m | grep -cF "space=$r/qs$k/")
+    n=$(quota_entries $r/qs$k/)
     if eos stat $r/qs$k >/dev/null 2>&1; then
       [ "$(qflags $r/qs$k)" = $n ] || echo "qs$k: flags $(qflags $r/qs$k), $n nodes"
     else

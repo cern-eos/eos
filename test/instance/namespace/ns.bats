@@ -153,17 +153,17 @@ load ../instance
   runtest H "### Upload    " sss SUCCESS "" upload "$TESTSYSFILE1K" "/eos/$EOS_TEST_INSTANCE/test/instancetest/file.1" "-ODeos.ruid=${NOBODY_UID}\&eos.rgid=${NOBODY_GID}"
   runtest   "### Attr      " unix SUCCESS "" eos attr set sys.acl=g:${NOBODY_GID}:rwx /eos/$EOS_TEST_INSTANCE/test/instancetest/file.1
   runtest H "### Upload    " sss SUCCESS "" upload "$TESTSYSFILE1K" "/eos/$EOS_TEST_INSTANCE/test/instancetest/file.1" "-ODeos.ruid=${NOBODY_UID}\&eos.rgid=${NOBODY_GID}"  # should have now sys.acl
-  runtest   "### Attr      " unix SUCCESS "" eos attr ls "/eos/$EOS_TEST_INSTANCE/test/instancetest/file.1 | grep sys.acl | wc -l | grep -w 0 "
+  runtest   "### Attr      " unix SUCCESS "" eosj attr ls "/eos/$EOS_TEST_INSTANCE/test/instancetest/file.1 | jq -r '.attr.ls[] | paths(scalars) | join(\".\")' | grep -cx sys\.acl | grep -w 0"
   runtest H "### Upload    " sss SUCCESS "" upload "$TESTSYSFILE1K" "/eos/$EOS_TEST_INSTANCE/test/instancetest/file.2" "-ODeos.ruid=${NOBODY_UID}\&eos.rgid=${NOBODY_GID}"
   runtest   "### Attr      " unix SUCCESS "" eos attr set user.acl=g:${NOBODY_GID}:rwx /eos/$EOS_TEST_INSTANCE/test/instancetest/file.2
   runtest H "### Upload    " sss SUCCESS "" upload "$TESTSYSFILE1K" "/eos/$EOS_TEST_INSTANCE/test/instancetest/file.2" "-ODeos.ruid=${NOBODY_UID}\&eos.rgid=${NOBODY_GID}"  # should have no user.acl
-  runtest   "### Attr      " unix SUCCESS "" eos attr ls "/eos/$EOS_TEST_INSTANCE/test/instancetest/file.2 | grep user.acl | wc -l | grep -w 0 "
+  runtest   "### Attr      " unix SUCCESS "" eosj attr ls "/eos/$EOS_TEST_INSTANCE/test/instancetest/file.2 | jq -r '.attr.ls[] | paths(scalars) | join(\".\")' | grep -cx user\.acl | grep -w 0"
   runtest H "### Upload    " sss SUCCESS "" upload "$TESTSYSFILE1K" "/eos/$EOS_TEST_INSTANCE/test/instancetest/file.3" "-ODeos.ruid=${NOBODY_UID}\&eos.rgid=${NOBODY_GID}"
   runtest   "### Attr      " unix SUCCESS "" eos attr set user.acl=g:${NOBODY_GID}:rwx /eos/$EOS_TEST_INSTANCE/test/instancetest/file.3
   runtest   "### Attr      " unix SUCCESS "" eos attr set sys.eval.useracl=1 /eos/$EOS_TEST_INSTANCE/test/instancetest/file.3
   runtest H "### Upload    " sss SUCCESS "" upload "$TESTSYSFILE1K" "/eos/$EOS_TEST_INSTANCE/test/instancetest/file.3" "-ODeos.ruid=${NOBODY_UID}\&eos.rgid=${NOBODY_GID}"  # should have user.acl and sys.eval.useracl
-  runtest   "### Attr      " unix SUCCESS "" eos attr ls "/eos/$EOS_TEST_INSTANCE/test/instancetest/file.3 | grep user.acl | wc -l | grep -w 1 "
-  runtest   "### Attr      " unix SUCCESS "" eos attr ls "/eos/$EOS_TEST_INSTANCE/test/instancetest/file.3 | grep sys.eval.useracl | wc -l | grep -w 1 "
+  runtest   "### Attr      " unix SUCCESS "" eosj attr ls "/eos/$EOS_TEST_INSTANCE/test/instancetest/file.3 | jq -r '.attr.ls[] | paths(scalars) | join(\".\")' | grep -cx user\.acl | grep -w 1"
+  runtest   "### Attr      " unix SUCCESS "" eosj attr ls "/eos/$EOS_TEST_INSTANCE/test/instancetest/file.3 | jq -r '.attr.ls[] | paths(scalars) | join(\".\")' | grep -cx sys\.eval\.useracl | grep -w 1"
 }
 
 @test "test sys file acl" {

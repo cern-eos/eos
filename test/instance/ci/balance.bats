@@ -19,7 +19,7 @@ dev_below() {
 }
 
 @test "the balancer brings the deviation of a group under its threshold" {
-  [ "$(eos fs ls | grep -c online)" -ge 7 ] || skip "needs at least 7 online file systems"
+  [ "$(eos -j fs ls | jq '[.result[] | select(.stat.active == "online")] | length')" -ge 7 ] || skip "needs at least 7 online file systems"
   local d=$testdir/balance f1=$BATS_TEST_TMPDIR/200MB f2=$BATS_TEST_TMPDIR/400MB l
   make_file $f1 200M
   make_file $f2 400M

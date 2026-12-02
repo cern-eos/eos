@@ -32,14 +32,14 @@ setup_file() {
 @test "without a space key files are only obfuscated" {
   # without a space key files are only obfuscated
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_DIR/obfuscated"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_DIR/obfuscated | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_DIR/obfuscated | jq -e '.crypt == \"obfuscated\"'"
 }
 
 @test "eos.obfuscate=0 does not turn off the policy of the directory" {
   # eos.obfuscate=0 does not turn the policy of the directory off, the file is
   # obfuscated all the same and reads back
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_DIR/obfuscated0" "-ODeos.obfuscate=0"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_DIR/obfuscated0 | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_DIR/obfuscated0 | jq -e '.crypt == \"obfuscated\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.obf0" "$SPACEENC_DIR/obfuscated0"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/spaceenc.obf0"
 }
@@ -99,7 +99,7 @@ setup_file() {
 @test "new files get the key of their space" {
   # new files are now encrypted with the key of the space they are created in
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_DIR/encrypted"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_DIR/encrypted | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_DIR/encrypted | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
 }
 
 @test "the key is never exposed through the file attributes either" {
@@ -133,7 +133,7 @@ setup_file() {
 
 @test "metadata stays accessible, only the contents are gone" {
   # metadata stays accessible, only the contents are gone
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_DIR/encrypted | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_DIR/encrypted | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
 }
 
 @test "putting the original key back makes the file readable again" {
@@ -158,7 +158,7 @@ setup_file() {
   runtest "### Version   " unix SUCCESS "" eos attr set sys.versioning=2 "$SPACEENC_DIR"
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_DIR/versioned"
   runtest "### Upload    " unix SUCCESS "" upload "/etc/group" "$SPACEENC_DIR/versioned"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_DIR/versioned | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_DIR/versioned | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.v2" "$SPACEENC_DIR/versioned"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.v2"
 }
@@ -167,7 +167,7 @@ setup_file() {
   # the archived version keeps its own key and stays readable as well - version
   # files are named <timestamp>.<fid>, so look the name up instead of guessing it
   # 'command' bypasses the eos() wrapper of this script, which sends stdout to the log
-  SPACEENC_VERSION=$(command eos -b root://$EOS_TEST_REDIRECTOR file versions "$SPACEENC_DIR/versioned" 2>/dev/null | awk 'NF{print $NF}' | tail -1)
+  SPACEENC_VERSION=$(command eos -j -b root://$EOS_TEST_REDIRECTOR file versions "$SPACEENC_DIR/versioned" 2>/dev/null | jq -r '.ls[-1].name // empty')
   runtest "### Version   " unix SUCCESS "" shell test "-n" "\"$SPACEENC_VERSION\""
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.v1" "$SPACEENC_DIR/.sys.v#.versioned/$SPACEENC_VERSION"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/spaceenc.v1"
@@ -187,9 +187,9 @@ setup_file() {
 @test "plain overwrite" {
   # plain overwrite
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/plain" "-ODeos.obfuscate=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/plain | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/plain | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/plain"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/plain | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/plain | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.plain" "$SPACEENC_CGI_DIR/plain"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.cgi.plain"
 }
@@ -197,9 +197,9 @@ setup_file() {
 @test "atomic overwrite" {
   # atomic overwrite
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/atomic" "-ODeos.obfuscate=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/atomic | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/atomic | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/atomic" "-ODeos.atomic=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/atomic | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/atomic | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.atomic" "$SPACEENC_CGI_DIR/atomic"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.cgi.atomic"
 }
@@ -208,23 +208,23 @@ setup_file() {
   # versioned overwrite, the version keeps its own key
   runtest "### Version   " unix SUCCESS "" eos attr set sys.versioning=2 "$SPACEENC_CGI_DIR"
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/versioned" "-ODeos.obfuscate=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/versioned | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/versioned | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/versioned"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/versioned | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/versioned | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.versioned" "$SPACEENC_CGI_DIR/versioned"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.cgi.versioned"
-  SPACEENC_CGI_VERSION=$(command eos -b root://$EOS_TEST_REDIRECTOR file versions "$SPACEENC_CGI_DIR/versioned" 2>/dev/null | awk 'NF{print $NF}' | tail -1)
+  SPACEENC_CGI_VERSION=$(command eos -j -b root://$EOS_TEST_REDIRECTOR file versions "$SPACEENC_CGI_DIR/versioned" 2>/dev/null | jq -r '.ls[-1].name // empty')
   runtest "### Version   " unix SUCCESS "" shell test "-n" "\"$SPACEENC_CGI_VERSION\""
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.v1" "$SPACEENC_CGI_DIR/.sys.v#.versioned/$SPACEENC_CGI_VERSION"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/spaceenc.cgi.v1"
   # also through the commit of an atomic upload
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/versioneda" "-ODeos.obfuscate=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/versioneda | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/versioneda | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/versioneda" "-ODeos.atomic=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/versioneda | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/versioneda | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.versioneda" "$SPACEENC_CGI_DIR/versioneda"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.cgi.versioneda"
-  SPACEENC_CGI_VERSION=$(command eos -b root://$EOS_TEST_REDIRECTOR file versions "$SPACEENC_CGI_DIR/versioneda" 2>/dev/null | awk 'NF{print $NF}' | tail -1)
+  SPACEENC_CGI_VERSION=$(command eos -j -b root://$EOS_TEST_REDIRECTOR file versions "$SPACEENC_CGI_DIR/versioneda" 2>/dev/null | jq -r '.ls[-1].name // empty')
   runtest "### Version   " unix SUCCESS "" shell test "-n" "\"$SPACEENC_CGI_VERSION\""
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.versioneda1" "$SPACEENC_CGI_DIR/.sys.v#.versioneda/$SPACEENC_CGI_VERSION"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/spaceenc.cgi.versioneda1"
@@ -233,9 +233,9 @@ setup_file() {
 @test "eos.obfuscate=0 asks for plain contents" {
   # eos.obfuscate=0 asks for plain contents
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/versioned0" "-ODeos.obfuscate=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/versioned0 | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/versioned0 | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/versioned0" "-ODeos.obfuscate=0"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/versioned0 | grep -c 'Crypt:' | grep -w 0"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/versioned0 | jq -e 'has(\"crypt\") | not'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.versioned0" "$SPACEENC_CGI_DIR/versioned0"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.cgi.versioned0"
 }
@@ -245,11 +245,11 @@ setup_file() {
   # does, keeps the file encrypted and keeps its versions
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/encnv" "-ODeos.obfuscate=1"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/encnv" "-ODeos.obfuscate=1"
-  runtest "### Ls        " unix SUCCESS "" eos ls "$SPACEENC_CGI_DIR/.sys.v#.encnv | wc -l | grep -w 1"
+  runtest "### Ls        " unix SUCCESS "" eosj ls "$SPACEENC_CGI_DIR/.sys.v#.encnv | jq -e '.ls | length == 1'"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/encnv" "-ODeos.versioning=0"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/encnv | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/encnv | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
   runtest "### Stat      " unix SUCCESS "" meta stat "$SPACEENC_CGI_DIR/.sys.v#.encnv"
-  runtest "### Ls        " unix SUCCESS "" eos ls "$SPACEENC_CGI_DIR/.sys.v#.encnv | wc -l | grep -w 1"
+  runtest "### Ls        " unix SUCCESS "" eosj ls "$SPACEENC_CGI_DIR/.sys.v#.encnv | jq -e '.ls | length == 1'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.encnv" "$SPACEENC_CGI_DIR/encnv"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/spaceenc.cgi.encnv"
 }
@@ -258,9 +258,9 @@ setup_file() {
   # atomic overwrite of a versioned file asking for obfuscation again - the
   # commit must not put the keys of the previous version back
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/atomicv" "-ODeos.obfuscate=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/atomicv | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/atomicv | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/atomicv" "-ODeos.obfuscate=1\&eos.atomic=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/atomicv | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/atomicv | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.atomicv" "$SPACEENC_CGI_DIR/atomicv"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.cgi.atomicv"
 }
@@ -271,14 +271,14 @@ setup_file() {
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/restore" "-ODeos.obfuscate=1"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/restore" "-ODeos.obfuscate=1"
   runtest "### Attr Set  " unix SUCCESS "" eos attr set user.keep=kept "$SPACEENC_CGI_DIR/restore"
-  SPACEENC_CGI_RESTORE_VERSION=$(command eos -b root://$EOS_TEST_REDIRECTOR file versions "$SPACEENC_CGI_DIR/restore" 2>/dev/null | awk 'NF{print $NF}' | tail -1)
+  SPACEENC_CGI_RESTORE_VERSION=$(command eos -j -b root://$EOS_TEST_REDIRECTOR file versions "$SPACEENC_CGI_DIR/restore" 2>/dev/null | jq -r '.ls[-1].name // empty')
   runtest "### Version   " unix SUCCESS "" shell test "-n" "\"$SPACEENC_CGI_RESTORE_VERSION\""
   runtest "### Restore   " unix SUCCESS "" eos file versions "$SPACEENC_CGI_DIR/restore $SPACEENC_CGI_RESTORE_VERSION"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.keep "$SPACEENC_CGI_DIR/restore | grep kept"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/restore | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.keep "$SPACEENC_CGI_DIR/restore | jq -r '.attr.get[].user.keep // empty' | grep kept"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/restore | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.restore" "$SPACEENC_CGI_DIR/restore"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/spaceenc.cgi.restore"
-  SPACEENC_CGI_RESTORE_VERSION=$(command eos -b root://$EOS_TEST_REDIRECTOR file versions "$SPACEENC_CGI_DIR/restore" 2>/dev/null | awk 'NF{print $NF}' | tail -1)
+  SPACEENC_CGI_RESTORE_VERSION=$(command eos -j -b root://$EOS_TEST_REDIRECTOR file versions "$SPACEENC_CGI_DIR/restore" 2>/dev/null | jq -r '.ls[-1].name // empty')
   runtest "### Version   " unix SUCCESS "" shell test "-n" "\"$SPACEENC_CGI_RESTORE_VERSION\""
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.restore.v" "$SPACEENC_CGI_DIR/.sys.v#.restore/$SPACEENC_CGI_RESTORE_VERSION"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.cgi.restore.v"
@@ -288,11 +288,11 @@ setup_file() {
   # a plain version stays plain when the current file is encrypted
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/restoreplain"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/restoreplain" "-ODeos.obfuscate=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/restoreplain | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
-  SPACEENC_CGI_RESTORE_PLAIN=$(command eos -b root://$EOS_TEST_REDIRECTOR file versions "$SPACEENC_CGI_DIR/restoreplain" 2>/dev/null | awk 'NF{print $NF}' | tail -1)
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/restoreplain | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
+  SPACEENC_CGI_RESTORE_PLAIN=$(command eos -j -b root://$EOS_TEST_REDIRECTOR file versions "$SPACEENC_CGI_DIR/restoreplain" 2>/dev/null | jq -r '.ls[-1].name // empty')
   runtest "### Version   " unix SUCCESS "" shell test "-n" "\"$SPACEENC_CGI_RESTORE_PLAIN\""
   runtest "### Restore   " unix SUCCESS "" eos file versions "$SPACEENC_CGI_DIR/restoreplain $SPACEENC_CGI_RESTORE_PLAIN"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/restoreplain | grep -c 'Crypt:' | grep -w 0"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/restoreplain | jq -e 'has(\"crypt\") | not'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.restoreplain" "$SPACEENC_CGI_DIR/restoreplain"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/spaceenc.cgi.restoreplain"
   runtest "### Version   " unix SUCCESS "" eos attr rm sys.versioning "$SPACEENC_CGI_DIR"
@@ -301,7 +301,7 @@ setup_file() {
 @test "a client key takes precedence over the space key" {
   # a key provided by the client takes precedence over the key of the space
   runtest "### UserKey   " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_DIR/userkey" "-ODeos.key=$SPACEENC_USERKEY"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_DIR/userkey | grep -c 'Crypt: encrypted' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_DIR/userkey | jq -e '.crypt == \"encrypted\"'"
   runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_DIR/userkey | grep -c 'space:' | grep -w 0"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.user" "$SPACEENC_DIR/userkey" "-OSeos.key=$SPACEENC_USERKEY"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/spaceenc.user"
@@ -313,9 +313,9 @@ setup_file() {
   # or with another key decode to garbage for a reader passing the key. The
   # upload is refused before the file is touched, the file keeps its contents.
   runtest "### UserKey   " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/userkey" "-ODeos.obfuscate=1\&eos.key=$SPACEENC_USERKEY"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/userkey | grep -c 'Crypt: encrypted' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/userkey | jq -e '.crypt == \"encrypted\"'"
   runtest "### Overwrite " unix ERROR   "" upload "/etc/group" "$SPACEENC_CGI_DIR/userkey"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/userkey | grep -c 'Crypt: encrypted' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/userkey | jq -e '.crypt == \"encrypted\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.user" "$SPACEENC_CGI_DIR/userkey" "-OSeos.key=$SPACEENC_USERKEY"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/spaceenc.cgi.user"
 }
@@ -323,7 +323,7 @@ setup_file() {
 @test "the key alone is enough to encrypt the new contents with it" {
   # the key alone is enough to encrypt the new contents with it
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/userkey" "-ODeos.key=$SPACEENC_USERKEY"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/userkey | grep -c 'Crypt: encrypted' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/userkey | jq -e '.crypt == \"encrypted\"'"
   runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/userkey | grep -c 'space:' | grep -w 0"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.user.key" "$SPACEENC_CGI_DIR/userkey" "-OSeos.key=$SPACEENC_USERKEY"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.cgi.user.key"
@@ -349,7 +349,7 @@ setup_file() {
 @test "the MGM applies the space key, the client needs none" {
   # the key of a space is applied by the MGM, the client doesn't need it
   runtest "### Upload    " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/spaceupdate" "-ODeos.obfuscate=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/spaceupdate | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/spaceupdate | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
   runtest "### Update    " unix SUCCESS "" append "$SPACEENC_CGI_DIR/spaceupdate"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.space.updated" "$SPACEENC_CGI_DIR/spaceupdate"
   runtest "### Diff      " unix SUCCESS "" shell diff "$EOS_TEST_TESTSYS/spaceenc.cgi.update.expected" "$EOS_TEST_TESTSYS/spaceenc.cgi.space.updated"
@@ -365,7 +365,7 @@ setup_file() {
 @test "and eos.obfuscate=0 stores them plain on purpose" {
   # and eos.obfuscate=0 stores them plain on purpose
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/userkey" "-ODeos.obfuscate=0"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/userkey | grep -c 'Crypt:' | grep -w 0"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/userkey | jq -e 'has(\"crypt\") | not'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.user.plain" "$SPACEENC_CGI_DIR/userkey"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/spaceenc.cgi.user.plain"
 }
@@ -376,7 +376,7 @@ setup_file() {
   # the key of the space and read back
   runtest "### Overwrite " unix ERROR   "" upload "/etc/group" "$SPACEENC_DIR/userkey"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_DIR/userkey" "-ODeos.obfuscate=0"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_DIR/userkey | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_DIR/userkey | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.user0" "$SPACEENC_DIR/userkey"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.user0"
 }
@@ -384,9 +384,9 @@ setup_file() {
 @test "an atomic upload is refused the same way" {
   # an atomic upload is refused the same way
   runtest "### UserKey   " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/userkeya" "-ODeos.obfuscate=1\&eos.key=$SPACEENC_USERKEY"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/userkeya | grep -c 'Crypt: encrypted' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/userkeya | jq -e '.crypt == \"encrypted\"'"
   runtest "### Overwrite " unix ERROR   "" upload "/etc/group" "$SPACEENC_CGI_DIR/userkeya" "-ODeos.atomic=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/userkeya | grep -c 'Crypt: encrypted' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/userkeya | jq -e '.crypt == \"encrypted\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.usera" "$SPACEENC_CGI_DIR/userkeya" "-OSeos.key=$SPACEENC_USERKEY"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/spaceenc.cgi.usera"
 }
@@ -395,23 +395,23 @@ setup_file() {
   # and a refused upload creates no version
   runtest "### Version   " unix SUCCESS "" eos attr set sys.versioning=2 "$SPACEENC_CGI_DIR"
   runtest "### UserKey   " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/userkeyv" "-ODeos.obfuscate=1\&eos.key=$SPACEENC_USERKEY"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/userkeyv | grep -c 'Crypt: encrypted' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/userkeyv | jq -e '.crypt == \"encrypted\"'"
   runtest "### Overwrite " unix ERROR   "" upload "/etc/group" "$SPACEENC_CGI_DIR/userkeyv"
   runtest "### Stat      " unix ERROR   "" meta stat "$SPACEENC_CGI_DIR/.sys.v#.userkeyv"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.userv" "$SPACEENC_CGI_DIR/userkeyv" "-OSeos.key=$SPACEENC_USERKEY"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/spaceenc.cgi.userv"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/userkeyv" "-ODeos.key=$SPACEENC_USERKEY"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/userkeyv | grep -c 'Crypt: encrypted' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/userkeyv | jq -e '.crypt == \"encrypted\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.userv2" "$SPACEENC_CGI_DIR/userkeyv" "-OSeos.key=$SPACEENC_USERKEY"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.cgi.userv2"
-  SPACEENC_CGI_USER_VERSION=$(command eos -b root://$EOS_TEST_REDIRECTOR file versions "$SPACEENC_CGI_DIR/userkeyv" 2>/dev/null | awk 'NF{print $NF}' | tail -1)
+  SPACEENC_CGI_USER_VERSION=$(command eos -j -b root://$EOS_TEST_REDIRECTOR file versions "$SPACEENC_CGI_DIR/userkeyv" 2>/dev/null | jq -r '.ls[-1].name // empty')
   runtest "### Version   " unix SUCCESS "" shell test "-n" "\"$SPACEENC_CGI_USER_VERSION\""
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.userv1" "$SPACEENC_CGI_DIR/.sys.v#.userkeyv/$SPACEENC_CGI_USER_VERSION" "-OSeos.key=$SPACEENC_USERKEY"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/spaceenc.cgi.userv1"
   runtest "### UserKey   " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/userkeyav" "-ODeos.obfuscate=1\&eos.key=$SPACEENC_USERKEY"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/userkeyav | grep -c 'Crypt: encrypted' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/userkeyav | jq -e '.crypt == \"encrypted\"'"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/userkeyav" "-ODeos.obfuscate=1\&eos.key=$SPACEENC_USERKEY\&eos.atomic=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/userkeyav | grep -c 'Crypt: encrypted' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/userkeyav | jq -e '.crypt == \"encrypted\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.userav" "$SPACEENC_CGI_DIR/userkeyav" "-OSeos.key=$SPACEENC_USERKEY"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.cgi.userav"
   runtest "### Version   " unix SUCCESS "" eos attr rm sys.versioning "$SPACEENC_CGI_DIR"
@@ -423,18 +423,18 @@ setup_file() {
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/preserve" "-ODeos.obfuscate=1"
   runtest "### Attr Set  " unix SUCCESS "" eos attr set user.keep=kept "$SPACEENC_CGI_DIR/preserve"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/preserve" "-ODeos.xattr.preserve=1"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.keep "$SPACEENC_CGI_DIR/preserve | grep kept"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/preserve | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.keep "$SPACEENC_CGI_DIR/preserve | jq -r '.attr.get[].user.keep // empty' | grep kept"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/preserve | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.preserve" "$SPACEENC_CGI_DIR/preserve"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.cgi.preserve"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/preserve" "-ODeos.xattr.preserve=1\&eos.obfuscate=1"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.keep "$SPACEENC_CGI_DIR/preserve | grep kept"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/preserve | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.keep "$SPACEENC_CGI_DIR/preserve | jq -r '.attr.get[].user.keep // empty' | grep kept"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/preserve | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.preserve.enc" "$SPACEENC_CGI_DIR/preserve"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/spaceenc.cgi.preserve.enc"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/preserve" "-ODeos.xattr.preserve=1\&eos.atomic=1"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.keep "$SPACEENC_CGI_DIR/preserve | grep kept"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/preserve | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.keep "$SPACEENC_CGI_DIR/preserve | jq -r '.attr.get[].user.keep // empty' | grep kept"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/preserve | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.preserve.atomic" "$SPACEENC_CGI_DIR/preserve"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.cgi.preserve.atomic"
 }
@@ -443,9 +443,9 @@ setup_file() {
   # encrypted files which get overwritten once the key of their space is gone,
   # see below
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/keyrm" "-ODeos.obfuscate=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/keyrm | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/keyrm | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/keyrmv" "-ODeos.obfuscate=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/keyrmv | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/keyrmv | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
 }
 
 @test "a conversion copies the encrypted bytes as they are" {
@@ -453,15 +453,15 @@ setup_file() {
   # way out would store the file in clear and fail the checksum of the original
   # the bare space lets the scheduler pick the group - the group of the source
   # replica may have no other file system to take the new copies
-  runtest "### Convert   " unix SUCCESS "" eos file info "$SPACEENC_DIR/encrypted | grep -c 'Layout: replica' | grep -w 1"
+  runtest "### Convert   " unix SUCCESS "" eosj fileinfo "$SPACEENC_DIR/encrypted | jq -e '.layout == \"replica\"'"
   runtest "### Convert   " unix SUCCESS "" eos file convert "$SPACEENC_DIR/encrypted plain:1 default"
   runtest "### Convert   " unix SUCCESS "" wait_for 120 layout_is plain "$SPACEENC_DIR/encrypted"
-  runtest "### Convert   " unix SUCCESS "" eos file info "$SPACEENC_DIR/encrypted | grep -c 'Layout: plain' | grep -w 1"
+  runtest "### Convert   " unix SUCCESS "" eosj fileinfo "$SPACEENC_DIR/encrypted | jq -e '.layout == \"plain\"'"
 }
 
 @test "after the conversion the file is encrypted and reads back" {
   # still encrypted, and the contents still decode with the key of the space
-  runtest "### Convert   " unix SUCCESS "" eos file info "$SPACEENC_DIR/encrypted | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Convert   " unix SUCCESS "" eosj fileinfo "$SPACEENC_DIR/encrypted | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.conv" "$SPACEENC_DIR/encrypted"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.conv"
 }
@@ -485,7 +485,7 @@ setup_file() {
 @test "and new files fall back to plain obfuscation" {
   # and new files fall back to plain obfuscation
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_DIR/plain"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_DIR/plain | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_DIR/plain | jq -e '.crypt == \"obfuscated\"'"
 }
 
 @test "an overwrite without the space key stays obfuscated" {
@@ -493,7 +493,7 @@ setup_file() {
   # obfuscated and readable, it can't be encrypted any more
   runtest "### Download  " unix ERROR   "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.keyrm.gone" "$SPACEENC_CGI_DIR/keyrm"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/keyrm"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/keyrm | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/keyrm | jq -e '.crypt == \"obfuscated\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.keyrm" "$SPACEENC_CGI_DIR/keyrm"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.cgi.keyrm"
 }
@@ -502,15 +502,15 @@ setup_file() {
   # an obfuscated file overwritten without asking for obfuscation again stays
   # obfuscated, with a key of its own, with or without a new version
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/obf" "-ODeos.obfuscate=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/obf | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/obf | jq -e '.crypt == \"obfuscated\"'"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/obf"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/obf | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/obf | jq -e '.crypt == \"obfuscated\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.obf" "$SPACEENC_CGI_DIR/obf"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.cgi.obf"
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/obfa" "-ODeos.obfuscate=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/obfa | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/obfa | jq -e '.crypt == \"obfuscated\"'"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/obfa" "-ODeos.atomic=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/obfa | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/obfa | jq -e '.crypt == \"obfuscated\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.obfa" "$SPACEENC_CGI_DIR/obfa"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.cgi.obfa"
 }
@@ -520,41 +520,41 @@ setup_file() {
   # when it reused the previous key, but with a key of its own
   runtest "### Version   " unix SUCCESS "" eos attr set sys.versioning=2 "$SPACEENC_CGI_DIR"
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/obfv" "-ODeos.obfuscate=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/obfv | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/obfv | jq -e '.crypt == \"obfuscated\"'"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/obfv"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/obfv | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/obfv | jq -e '.crypt == \"obfuscated\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.obfv" "$SPACEENC_CGI_DIR/obfv"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.cgi.obfv"
-  SPACEENC_CGI_OBF_VERSION=$(command eos -b root://$EOS_TEST_REDIRECTOR file versions "$SPACEENC_CGI_DIR/obfv" 2>/dev/null | awk 'NF{print $NF}' | tail -1)
+  SPACEENC_CGI_OBF_VERSION=$(command eos -j -b root://$EOS_TEST_REDIRECTOR file versions "$SPACEENC_CGI_DIR/obfv" 2>/dev/null | jq -r '.ls[-1].name // empty')
   runtest "### Version   " unix SUCCESS "" shell test "-n" "\"$SPACEENC_CGI_OBF_VERSION\""
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.obfv1" "$SPACEENC_CGI_DIR/.sys.v#.obfv/$SPACEENC_CGI_OBF_VERSION"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/spaceenc.cgi.obfv1"
   # also through the commit of an atomic upload
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/obfva" "-ODeos.obfuscate=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/obfva | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/obfva | jq -e '.crypt == \"obfuscated\"'"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/obfva" "-ODeos.atomic=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/obfva | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/obfva | jq -e '.crypt == \"obfuscated\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.obfva" "$SPACEENC_CGI_DIR/obfva"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.cgi.obfva"
-  SPACEENC_CGI_OBF_VERSION=$(command eos -b root://$EOS_TEST_REDIRECTOR file versions "$SPACEENC_CGI_DIR/obfva" 2>/dev/null | awk 'NF{print $NF}' | tail -1)
+  SPACEENC_CGI_OBF_VERSION=$(command eos -j -b root://$EOS_TEST_REDIRECTOR file versions "$SPACEENC_CGI_DIR/obfva" 2>/dev/null | jq -r '.ls[-1].name // empty')
   runtest "### Version   " unix SUCCESS "" shell test "-n" "\"$SPACEENC_CGI_OBF_VERSION\""
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.obfva1" "$SPACEENC_CGI_DIR/.sys.v#.obfva/$SPACEENC_CGI_OBF_VERSION"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/spaceenc.cgi.obfva1"
   # eos.obfuscate=0 asks for plain contents
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/obfv0" "-ODeos.obfuscate=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/obfv0 | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/obfv0 | jq -e '.crypt == \"obfuscated\"'"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/obfv0" "-ODeos.obfuscate=0"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/obfv0 | grep -c 'Crypt:' | grep -w 0"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/obfv0 | jq -e 'has(\"crypt\") | not'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.obfv0" "$SPACEENC_CGI_DIR/obfv0"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.cgi.obfv0"
   # an encrypted file which gets a new version while the key of its space is gone
   # stays obfuscated and readable - the previous version keeps its contents and
   # its key, it is readable again once that key is configured again
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/keyrmv"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/keyrmv | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/keyrmv | jq -e '.crypt == \"obfuscated\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.keyrmv" "$SPACEENC_CGI_DIR/keyrmv"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.cgi.keyrmv"
-  SPACEENC_CGI_KEYRM_VERSION=$(command eos -b root://$EOS_TEST_REDIRECTOR file versions "$SPACEENC_CGI_DIR/keyrmv" 2>/dev/null | awk 'NF{print $NF}' | tail -1)
+  SPACEENC_CGI_KEYRM_VERSION=$(command eos -j -b root://$EOS_TEST_REDIRECTOR file versions "$SPACEENC_CGI_DIR/keyrmv" 2>/dev/null | jq -r '.ls[-1].name // empty')
   runtest "### Version   " unix SUCCESS "" shell test "-n" "\"$SPACEENC_CGI_KEYRM_VERSION\""
   runtest "### Download  " unix ERROR   "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.keyrmv.gone" "$SPACEENC_CGI_DIR/.sys.v#.keyrmv/$SPACEENC_CGI_KEYRM_VERSION"
   runtest "### SpaceKey  " unix SUCCESS "" eos space config default "space.encryptionkey=$SPACEENC_KEY2" --no-confirmation
@@ -567,22 +567,22 @@ setup_file() {
   # does, keeps the file obfuscated and keeps its versions
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/obfnv" "-ODeos.obfuscate=1"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/obfnv" "-ODeos.obfuscate=1"
-  runtest "### Ls        " unix SUCCESS "" eos ls "$SPACEENC_CGI_DIR/.sys.v#.obfnv | wc -l | grep -w 1"
+  runtest "### Ls        " unix SUCCESS "" eosj ls "$SPACEENC_CGI_DIR/.sys.v#.obfnv | jq -e '.ls | length == 1'"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/obfnv" "-ODeos.versioning=0"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/obfnv | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/obfnv | jq -e '.crypt == \"obfuscated\"'"
   runtest "### Stat      " unix SUCCESS "" meta stat "$SPACEENC_CGI_DIR/.sys.v#.obfnv"
-  runtest "### Ls        " unix SUCCESS "" eos ls "$SPACEENC_CGI_DIR/.sys.v#.obfnv | wc -l | grep -w 1"
+  runtest "### Ls        " unix SUCCESS "" eosj ls "$SPACEENC_CGI_DIR/.sys.v#.obfnv | jq -e '.ls | length == 1'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.obfnv" "$SPACEENC_CGI_DIR/obfnv"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/spaceenc.cgi.obfnv"
   # in a space which has a key by now, the new version is encrypted with it
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/obfvk" "-ODeos.obfuscate=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/obfvk | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/obfvk | jq -e '.crypt == \"obfuscated\"'"
   runtest "### SpaceKey  " unix SUCCESS "" eos space config default "space.encryptionkey=$SPACEENC_KEY1" --no-confirmation
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/obfvk"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/obfvk | grep -c 'Crypt: encrypted (space:default)' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/obfvk | jq -e '.crypt == \"encrypted\" and .cryptspace == \"default\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.obfvk" "$SPACEENC_CGI_DIR/obfvk"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.cgi.obfvk"
-  SPACEENC_CGI_OBF_VERSION=$(command eos -b root://$EOS_TEST_REDIRECTOR file versions "$SPACEENC_CGI_DIR/obfvk" 2>/dev/null | awk 'NF{print $NF}' | tail -1)
+  SPACEENC_CGI_OBF_VERSION=$(command eos -j -b root://$EOS_TEST_REDIRECTOR file versions "$SPACEENC_CGI_DIR/obfvk" 2>/dev/null | jq -r '.ls[-1].name // empty')
   runtest "### Version   " unix SUCCESS "" shell test "-n" "\"$SPACEENC_CGI_OBF_VERSION\""
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.obfvk1" "$SPACEENC_CGI_DIR/.sys.v#.obfvk/$SPACEENC_CGI_OBF_VERSION"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/spaceenc.cgi.obfvk1"
@@ -592,9 +592,9 @@ setup_file() {
 @test "an atomic overwrite keeps the key of the new contents" {
   # the commit of an atomic overwrite must keep the key of the new contents
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/obfav" "-ODeos.obfuscate=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/obfav | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/obfav | jq -e '.crypt == \"obfuscated\"'"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/obfav" "-ODeos.obfuscate=1\&eos.atomic=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/obfav | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/obfav | jq -e '.crypt == \"obfuscated\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.obfav" "$SPACEENC_CGI_DIR/obfav"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.cgi.obfav"
   runtest "### Version   " unix SUCCESS "" eos attr rm sys.versioning "$SPACEENC_CGI_DIR"
@@ -604,21 +604,21 @@ setup_file() {
   # eos.xattr.preserve keeps a file which is only obfuscated obfuscated, like a
   # new version does, unless the upload asks for eos.obfuscate=0
   runtest "### Upload    " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/obfp" "-ODeos.obfuscate=1"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/obfp | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/obfp | jq -e '.crypt == \"obfuscated\"'"
   runtest "### Attr Set  " unix SUCCESS "" eos attr set user.keep=kept "$SPACEENC_CGI_DIR/obfp"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/obfp" "-ODeos.xattr.preserve=1"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.keep "$SPACEENC_CGI_DIR/obfp | grep kept"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/obfp | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.keep "$SPACEENC_CGI_DIR/obfp | jq -r '.attr.get[].user.keep // empty' | grep kept"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/obfp | jq -e '.crypt == \"obfuscated\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.obfp" "$SPACEENC_CGI_DIR/obfp"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.cgi.obfp"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/passwd" "$SPACEENC_CGI_DIR/obfp" "-ODeos.xattr.preserve=1\&eos.atomic=1"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.keep "$SPACEENC_CGI_DIR/obfp | grep kept"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/obfp | grep -c 'Crypt: obfuscated' | grep -w 1"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.keep "$SPACEENC_CGI_DIR/obfp | jq -r '.attr.get[].user.keep // empty' | grep kept"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/obfp | jq -e '.crypt == \"obfuscated\"'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.obfp.atomic" "$SPACEENC_CGI_DIR/obfp"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/passwd "$EOS_TEST_TESTSYS/spaceenc.cgi.obfp.atomic"
   runtest "### Overwrite " unix SUCCESS "" upload "/etc/group" "$SPACEENC_CGI_DIR/obfp" "-ODeos.xattr.preserve=1\&eos.obfuscate=0"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.keep "$SPACEENC_CGI_DIR/obfp | grep kept"
-  runtest "### Grep      " unix SUCCESS "" eos file info "$SPACEENC_CGI_DIR/obfp | grep -c 'Crypt:' | grep -w 0"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.keep "$SPACEENC_CGI_DIR/obfp | jq -r '.attr.get[].user.keep // empty' | grep kept"
+  runtest "### Grep      " unix SUCCESS "" eosj fileinfo "$SPACEENC_CGI_DIR/obfp | jq -e 'has(\"crypt\") | not'"
   runtest "### Download  " unix SUCCESS "" download "$EOS_TEST_TESTSYS/spaceenc.cgi.obfp.plain" "$SPACEENC_CGI_DIR/obfp"
   runtest "### Diff      " unix SUCCESS "" shell diff /etc/group "$EOS_TEST_TESTSYS/spaceenc.cgi.obfp.plain"
 }

@@ -68,33 +68,33 @@ load ../instance
   # uid 2 should not be able to move the NOBODY file as they don't own it
   runtest "### Move    " unix ERROR "EOSROLE='-r 2 2'" eos file rename "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/nobody.dat" "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_dst/nobody.dat"
   runtest "### SpaceACL" unix SUCCESS "" eos space config default space.attr.sys.acl=u:1000:rwx
-  runtest "### SpaceACL" unix SUCCESS "" eos attr ls "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/ | grep u:1000:rwx"
-  runtest "### SpaceACL" unix SUCCESS "" eos attr get sys.acl "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/ | grep u:1000:rwx"
+  runtest "### SpaceACL" unix SUCCESS "" eosj attr ls "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/ | jq -r '.attr.ls[].sys.acl // empty' | grep u:1000:rwx"
+  runtest "### SpaceACL" unix SUCCESS "" eosj attr ls "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/ | jq -r '.attr.ls[].sys.acl // empty' | grep u:1000:rwx"
   runtest "### SpaceACL" unix SUCCESS "" eos space config default "space.attr.sys.acl=\|u:1000:rwx"
-  runtest "### SpaceACL" unix ERROR "" eos attr ls "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/ | grep u:1000:rwx"
+  runtest "### SpaceACL" unix ERROR "" eosj attr ls "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/ | jq -r '.attr.ls[].sys.acl // empty' | grep u:1000:rwx"
   runtest "### SpaceACL" unix SUCCESS "" eos space config default "space.attr.sys.acl=\<u:1000:rwx"
   runtest "### SpaceACL" unix SUCCESS "" eos attr ls "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/"
-  runtest "### SpaceACL" unix SUCCESS "" eos attr ls "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/ | grep -F 'u:1000:rwx,u:65534:rw,u:2:rwx!d'"
+  runtest "### SpaceACL" unix SUCCESS "" eosj attr ls "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/ | jq -r '.attr.ls[].sys.acl // empty' | grep -F 'u:1000:rwx,u:65534:rw,u:2:rwx!d'"
   runtest "### SpaceACL" unix SUCCESS "" eos space config default "space.attr.sys.acl=\>u:1000:rwx"
   runtest "### SpaceACL" unix SUCCESS "" eos attr ls "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/"
-  runtest "### SpaceACL" unix SUCCESS "" eos attr ls "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/ | grep -F 'u:65534:rw,u:2:rwx!d,u:1000:rwx'"
+  runtest "### SpaceACL" unix SUCCESS "" eosj attr ls "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/ | jq -r '.attr.ls[].sys.acl // empty' | grep -F 'u:65534:rw,u:2:rwx!d,u:1000:rwx'"
   runtest "### SpaceACL" unix SUCCESS "" eos space config rm default "space.attr.sys.acl"
 }
 
 @test "a space ACL that the directory has already is not duplicated" {
   # Test that if directory already has the space acl then we don't see duplicates
   runtest "### SpaceACL" sss SUCCESS "" eos acl u:1000=rx "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/"
-  runtest "### SpaceACL" unix SUCCESS "" eos attr ls "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/ | grep -F 'u:65534:rw,u:2:rwx!d,u:1000:rx'"
+  runtest "### SpaceACL" unix SUCCESS "" eosj attr ls "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/ | jq -r '.attr.ls[].sys.acl // empty' | grep -F 'u:65534:rw,u:2:rwx!d,u:1000:rx'"
   runtest "### SpaceACL" unix SUCCESS "" eos space config default space.attr.sys.acl=u:1000:rx
-  runtest "### SpaceACL" unix SUCCESS "" eos attr ls "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/ | grep u:1000:rx | grep -v u:65534:rw"
+  runtest "### SpaceACL" unix SUCCESS "" eosj attr ls "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/ | jq -r '.attr.ls[].sys.acl // empty' | grep u:1000:rx | grep -v u:65534:rw"
   runtest "### SpaceACL" unix SUCCESS "" eos space config default "space.attr.sys.acl=\|u:1000:rx"
-  runtest "### SpaceACL" unix SUCCESS "" eos attr ls "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/ | grep u:1000:rx | grep u:65534:rw"
+  runtest "### SpaceACL" unix SUCCESS "" eosj attr ls "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/ | jq -r '.attr.ls[].sys.acl // empty' | grep u:1000:rx | grep u:65534:rw"
   runtest "### SpaceACL" unix SUCCESS "" eos space config default "space.attr.sys.acl=\<u:1000:rx"
-  runtest "### SpaceACL" unix SUCCESS "" eos attr ls "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/ | grep -F 'u:1000:rx,u:65534:rw,u:2:rwx!d'"
+  runtest "### SpaceACL" unix SUCCESS "" eosj attr ls "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/ | jq -r '.attr.ls[].sys.acl // empty' | grep -F 'u:1000:rx,u:65534:rw,u:2:rwx!d'"
   runtest "### SpaceACL" unix SUCCESS "" eos space config default "space.attr.sys.acl=\>u:1000:rx"
-  runtest "### SpaceACL" unix SUCCESS "" eos attr ls "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/ | grep -F 'u:65534:rw,u:2:rwx!d,u:1000:rx'"
+  runtest "### SpaceACL" unix SUCCESS "" eosj attr ls "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/ | jq -r '.attr.ls[].sys.acl // empty' | grep -F 'u:65534:rw,u:2:rwx!d,u:1000:rx'"
   runtest "### SpaceACL" unix SUCCESS "" eos space config rm default "space.attr.sys.acl"
-  runtest "### SpaceACL" unix SUCCESS "" eos attr ls "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/ | grep u:1000:rx"
+  runtest "### SpaceACL" unix SUCCESS "" eosj attr ls "/eos/$EOS_TEST_INSTANCE/test/acl/nobody_src/ | jq -r '.attr.ls[].sys.acl // empty' | grep u:1000:rx"
   runtest "### Rmdir   " unix SUCCESS "" eos rm -rf "/eos/$EOS_TEST_INSTANCE/test/acl"
 }
 

@@ -128,8 +128,9 @@ contention jobs.
 | `eos_setup_suite` | clears the markers of the last run, runs what `undo` left, fails if the MGM does not answer |
 | `eos_teardown_suite` | runs `undo` and removes `$testdir` |
 | `undo <cmd>` | run the command at the end of the suite, to undo a change of the instance (last first) |
-| `space_set <space> <key> <value>` | set `space.<key>` and undo it at the end. `<key>` as in `eos space status -m` |
-| `space_value <space> <key>` | one value of `eos space status -m` |
+| `space_set <space> <key> <value>` | set `space.<key>` and undo it at the end. `<key>` as `value_of` takes it |
+| `value_of <key>` | the value of `<key>` in the JSON object on stdin. `<key>` as `-m` spells it: its dots are the levels of the JSON (`stat.active` is `.stat.active`), and an object gives its `status` (`balancer` is `.balancer.status`) |
+| `space_value <space> <key>` | one value of `eos space status`, read from its JSON |
 | `eos_as <uid> <gid> <args>` | `eos -r <uid> <gid> <args>`: the command as another user |
 | `upload <local> <path> [opts]`, `download <path> <local> [opts]` | `xrdcp` to and from an EOS path |
 | `same_file <local> <path>` | true if the EOS file has the bytes of the local file |
@@ -137,8 +138,8 @@ contention jobs.
 | `local_checksum <type> <local>` | `adler`, `md5`, `sha1` (or `sha`) or `sha256` of a local file, as EOS shows it |
 | `json <filter> <eos args>` | `eos -j <args> \| jq -r <filter>`, e.g. `json .id fileinfo $f` |
 | `attr_value <path> <key>` | the value of an extended attribute, empty if not set |
-| `fs_value <fsid> <key>` | one value of `eos fs ls -m`, e.g. `configstatus`, `host`, `local.drain`, else of `eos fs status`, e.g. `scan_disk_interval` |
-| `group_value <group> <key>` | one value of `eos group ls -m`, e.g. `dev.stat.statfs.filled` |
+| `fs_value <fsid> <key>` | one value of `eos fs ls` (JSON), e.g. `configstatus`, `host`, `local.drain`, else of `eos fs status` (no JSON), e.g. `scan_disk_interval` |
+| `group_value <group> <key>` | one value of `eos group ls` (JSON), e.g. `dev.stat.statfs.filled` |
 | `fs_set <fsid> <key> <value>` | `eos fs config`, undone at the end of the suite |
 | `replicas <path>`, `replica_file <path> <fsid>` | the fsids of a file, and the path of one replica on its FST |
 | `on_fst <fsid> <cmd>` | run a shell command on the host of a file system (here, or through `$EOS_FST_EXEC <host> <cmd>`; else the test skips) |
@@ -153,7 +154,7 @@ contention jobs.
 | `wait_writable <dir>` | wait until the instance accepts writes (a new instance refuses them for a while) |
 | `wait_until <s> <cmd>` | retry a command every second until it succeeds, for at most `<s>` seconds; at the end it prints the last output |
 | `need <part>` | skip the test if the set up put `<part>` in `$skip` |
-| `md_field <path> <key>` | one value of `eos fileinfo -m` |
+| `md_field <path> <key>` | one value of `eos fileinfo` (JSON). `<key>` as `-m` spells it: `fid`, `ino`, `nrep` and `mode` (octal) are mapped to their JSON form |
 | `fs_ids` | the ids of all file systems |
 | `none <cmd>` | true if the command prints nothing; else it prints the lines |
 | `together <cmd> ...` | run commands at the same time, print each exit code |
@@ -217,6 +218,7 @@ scripts have most:
 | another change of the instance (`vid`, `access` ...) and its clean up | the change, then `undo <the command that reverts it>` |
 | `sleep N` before a check | `wait_until <max> <the check>`: it goes on as soon as the check is true. Examples: `wait_until 600 is drained fs_value 3 local.drain`, `wait_until 60 log_has "<regex>"` |
 | `eos -j ... \| jq ...` | `json <filter> <eos args>` |
+| `eos <cmd> -m \| grep key=value` | the JSON: `json <filter> <eos args>`, the helpers above, or in runtest lines `eosj <cmd> "\| jq -e '<check>'"`. Text output stays only where the JSON changes the value (`attr get`: number-like values become numbers), or in a test of the text or `-m` output itself |
 | `exec_cmd eos-fst1 "<cmd on a replica>"` with `eos fileinfo --fullpath` | `on_fst $fs "<cmd> $(replica_file $f $fs)"` for each `fs` of `replicas $f` |
 | `eos recycle ls ... \| awk '{print $10}'` | `recycle_entries "$path "`, `recycle_as_owner "restore -f" $path` |
 | `eos token --path ... --expires ...` | `token_for $dir/ rwx`, then `$url/$dir/f?authz=$token` |

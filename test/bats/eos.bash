@@ -80,7 +80,7 @@ run_undo() {
 }
 
 # space_set <space> <key> <value>: set space.<key> of a space, and undo it at
-# the end of the suite. <key> as in "eos space status -m", e.g. policy.nstripes.
+# the end of the suite. <key> as value_of takes it, e.g. policy.nstripes.
 space_set() {
   local old
   old=$(space_value $1 $2)
@@ -92,9 +92,18 @@ space_set() {
   eos space config $1 space.$2=$3
 }
 
-# space_value <space> <key>: one value of "eos space status -m", empty if not set
+# value_of <key>: the value of <key> in the JSON object on stdin, empty if not
+# set. <key> as "-m" spells it: its dots are the levels of the JSON
+# (stat.active is .stat.active), and an object gives its status (balancer is
+# .balancer.status).
+value_of() {
+  jq -r --arg k "$1" 'try getpath($k | split(".")) catch null |
+    if type == "object" then .status else . end | values'
+}
+
+# space_value <space> <key>: one value of "eos space status", empty if not set
 space_value() {
-  eos space status $1 -m | tr ' ' '\n' | grep "^$2=" | head -1 | cut -d= -f2- || true
+  eos -j space status $1 | jq '.result[0]' | value_of $2 || true
 }
 
 # fs_set <fsid> <key> <value>: "eos fs config <fsid> <key>=<value>", undone at
@@ -104,19 +113,19 @@ fs_set() {
   eos fs config $1 $2=$3
 }
 
-# fs_value <fsid> <key>: one value of "eos fs ls -m", e.g. configstatus, host,
+# fs_value <fsid> <key>: one value of "eos fs ls", e.g. configstatus, host,
 # else of "eos fs status <fsid>", e.g. scan_disk_interval
 fs_value() {
   local v
-  v=$(eos fs ls -m | grep " id=$1 " | tr ' ' '\n' | grep "^$2=" | head -1 | cut -d= -f2- || true)
-  [ -n "$v" ] || v=$(eos fs status $1 | awk -v k=$2 '$1 == k {print $3; exit}' || true)
+  v=$(eos -j fs ls | jq --argjson id $1 '.result[] | select(.id == $id)' | value_of $2 || true)
+  [ -n "$v" ] || v=$(eos -j fs status $1 | jq -r --arg k $2 '.result[0][$k] // empty' || true)
   echo "$v"
 }
 
-# group_value <group> <key>: one value of "eos group ls -m", e.g.
+# group_value <group> <key>: one value of "eos group ls", e.g.
 # dev.stat.statfs.filled
 group_value() {
-  eos group ls -m | grep "name=$1 " | tr ' ' '\n' | grep "^$2=" | head -1 | cut -d= -f2- || true
+  eos -j group ls | jq --arg g $1 '.result[] | select(.name == $g)' | value_of $2 || true
 }
 
 # mgm_log: the lines of the MGM log since the start of the suite
@@ -190,9 +199,21 @@ log_has() {
 # ------------------------------------------------------------------------------
 # Namespace
 # ------------------------------------------------------------------------------
-# md_field <path> <key>: one value of "eos fileinfo -m", empty if missing
+# md_field <path> <key>: one value of "eos fileinfo", empty if missing. <key>
+# as "-m" spells it: fid, ino, nrep and mode (octal) have other names or forms
+# in the JSON.
 md_field() {
-  eos fileinfo $1 -m 2>/dev/null | tr ' ' '\n' | grep "^$2=" | head -1 | cut -d= -f2 || true
+  local f
+  case $2 in
+    fid) f=.id ;;
+    ino) f=.inode ;;
+    nrep) f='if has("locations") then .locations | length else null end' ;;
+    mode) f='.mode // empty | tostring' ;;
+    *) f=".[\"$2\"]" ;;
+  esac
+  local v
+  v=$(eos -j fileinfo $1 2>/dev/null | jq -r "$f | values" 2>/dev/null || true)
+  if [ $2 = mode ] && [ -n "$v" ]; then printf '%04o\n' $v; else echo "$v"; fi
 }
 
 # json <jq filter> <eos args>: the JSON output of an eos command, through jq,
@@ -203,7 +224,8 @@ json() {
 
 # attr_value <path> <key>: the value of an extended attribute, empty if not set
 attr_value() {
-  eos attr get $2 $1 2>/dev/null | sed -n 's/^[^=]*="\(.*\)"$/\1/p' || true
+  eos -j attr get $2 $1 2>/dev/null |
+    jq -r --arg k "$2" '.attr.get[0] // empty | getpath($k | split(".")) // empty' || true
 }
 
 # replicas <path>: the fsids of the replicas of a file, one per line
@@ -297,8 +319,9 @@ same_file() {
 # recycle_entries <path>: "<uid> <gid> <key>" of each recycle bin entry whose
 # path starts with <path>. "<path> " (with a final space) gives only <path>.
 recycle_entries() {
-  eos recycle ls -m -n --all 2>/dev/null | grep -F "restore-path=$1" |
-    sed -E 's/.* uid=([0-9]+) gid=([0-9]+) .*restore-key=([^ ]+).*/\1 \2 \3/'
+  eos -j recycle ls -n --all 2>/dev/null | jq -r --arg p "$1" '.result[] |
+    select(."restore-path" + " " | startswith($p)) |
+    "\(.uid) \(.gid) \(."restore-key")"'
 }
 
 # recycle_as_owner <"restore -f" or "purge -k"> <path>: act on the recycle bin
@@ -339,7 +362,7 @@ umount_fuse() {
 
 # fs_ids: the ids of all file systems, one per line
 fs_ids() {
-  eos fs ls -m | grep -oE " id=[0-9]+" | cut -d= -f2
+  eos -j fs ls | jq -r '.result[].id'
 }
 
 # ------------------------------------------------------------------------------

@@ -70,7 +70,7 @@ FC_DIR="/eos/$EOS_TEST_INSTANCE/test/instancetest/filecopy_dir"
 @test "rm of the directory contents works by default" {
   # The deletion of the test directory and the 10 files should work by default
   runtest "### Rm all glob " unix SUCCESS "" eos rm $rmTestDir/*
-  runtest "### Empty       " unix SUCCESS "" eos ls $rmTestDir/ "| wc -l"
+  runtest "### Empty       " unix SUCCESS "" eosj ls "$rmTestDir/ | jq -e '.ls | length == 0'"
 }
 
 @test "Create the same directory with extra non empty directories in it" {
@@ -223,12 +223,12 @@ FC_DIR="/eos/$EOS_TEST_INSTANCE/test/instancetest/filecopy_dir"
   # Recycle: rm -r into the bin, restore, then purge
   runtest "### Rm -r bin   " unix SUCCESS "" eos rm -r ${RM_ARROW_DIR}/d/
   runtest "### Stat        " unix ERROR "" eos stat ${RM_ARROW_DIR}/d
-  runtest "### Restore     " unix SUCCESS "EOSROLE='-r 1 1'" eos recycle restore `command eos -b root://$EOS_TEST_REDIRECTOR recycle ls --all | grep ${RM_ARROW_DIR}/d/ | awk '{print $10}' | tail -1`
+  runtest "### Restore     " unix SUCCESS "EOSROLE='-r 1 1'" eos recycle restore $(recycle_entries ${RM_ARROW_DIR}/d/ | awk '{print $3}' | tail -1)
   runtest "### Stat        " unix SUCCESS "" eos stat "'${RM_ARROW_DIR}/d/v -> y'"
   runtest "### Stat        " unix SUCCESS "" eos stat "'${RM_ARROW_DIR}/d/s -> z'"
   runtest "### Rm -r bin   " unix SUCCESS "" eos rm -r ${RM_ARROW_DIR}/d/
-  runtest "### Purge       " unix SUCCESS "EOSROLE='-r 0 0'" eos recycle purge -k `command eos -b root://$EOS_TEST_REDIRECTOR recycle ls --all | grep ${RM_ARROW_DIR}/d/ | awk '{print $10}' | tail -1`
-  runtest "### NoEntry     " unix ERROR "" eos recycle ls --all "| grep ${RM_ARROW_DIR}/d/"
+  runtest "### Purge       " unix SUCCESS "EOSROLE='-r 0 0'" eos recycle purge -k $(recycle_entries ${RM_ARROW_DIR}/d/ | awk '{print $3}' | tail -1)
+  runtest "### NoEntry     " unix ERROR "" eosj recycle ls --all "| jq -e 'any(.result[]?; .\"restore-path\" | startswith(\"${RM_ARROW_DIR}/d/\"))'"
   runtest "### Recycle     " unix SUCCESS "" eos recycle config --remove-bin ${RM_ARROW_DIR}
 }
 
@@ -245,8 +245,8 @@ FC_DIR="/eos/$EOS_TEST_INSTANCE/test/instancetest/filecopy_dir"
   runtest "### CP          " unix SUCCESS "" eos cp /etc/passwd ${FC_DIR}/src/passwd
   runtest "### Touch       " unix SUCCESS "" eos touch ${FC_DIR}/src/empty
   runtest "### File copy -r" unix SUCCESS "" eos file copy -f ${FC_DIR}/src/ ${FC_DIR}/dst/
-  runtest "### FileInfo    " unix SUCCESS "" eos fileinfo "${FC_DIR}/dst/passwd -m | grep -w size=`stat -c %s /etc/passwd`"
-  runtest "### FileInfo    " unix SUCCESS "" eos fileinfo "${FC_DIR}/dst/empty -m | grep -w size=0"
+  runtest "### FileInfo    " unix SUCCESS "" eosj fileinfo "${FC_DIR}/dst/passwd | jq -e '.size == `stat -c %s /etc/passwd`'"
+  runtest "### FileInfo    " unix SUCCESS "" eosj fileinfo "${FC_DIR}/dst/empty | jq -e '.size == 0'"
   runtest "### Rm -r       " unix SUCCESS "" eos rm -rF --no-confirmation ${FC_DIR}
 }
 

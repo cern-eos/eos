@@ -2,7 +2,7 @@
 load ../instance
 
 @test "RAIN layouts write, read and recover" {
-  NUM_FST=$(command eos -b $EOSROLE root://$EOS_TEST_REDIRECTOR fs ls | awk '{ if (($6 ~ /booted/) || ($7 ~ /booted/)) c++} END {print c}')
+  NUM_FST=$(command eos -j -b $EOSROLE root://$EOS_TEST_REDIRECTOR fs ls | jq '[.result[] | select(.stat.boot == "booted")] | length')
   if [ $NUM_FST -ge 6 ]; then
      # Create temporary RAIN test file outside EOS
      export EOS_TEST_RAIN_TMP=/tmp/rain_test

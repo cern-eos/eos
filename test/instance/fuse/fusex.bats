@@ -137,7 +137,7 @@ teardown_file() {
   runtest "### Attr Get  " unix ERROR   "" eos attr get sys.eos.nlink "$HLPRESERVE_DIR/file"
   # only the previous file, still referenced by the hard link, stays hidden
   runtest "### Rm        " unix SUCCESS "" eos rm "$HLPRESERVE_DIR/file"
-  runtest "### Ls        " unix SUCCESS "" eos ls "-a $HLPRESERVE_DIR | grep -c 'eos.ino' | grep -w 1"
+  runtest "### Ls        " unix SUCCESS "" eosj ls "-a $HLPRESERVE_DIR | jq -e '[.ls[].name | select(contains(\"eos.ino\"))] | length == 1'"
   # nor must a new version of a hard link target - only its owner or root may
   # version it, and a plain upload is not mapped to the account FUSE created it as
   runtest "### Version   " unix SUCCESS "" eos attr set sys.versioning=2 "$HLPRESERVE_DIR"
@@ -150,9 +150,9 @@ teardown_file() {
   # the hard link now refers to the version: it stays hidden in the version
   # folder once the file is removed, and goes with the hard link
   runtest "### Rm        " unix SUCCESS "" eos rm "$HLPRESERVE_DIR/vfile"
-  runtest "### Ls        " unix SUCCESS "" eos ls "-a $HLPRESERVE_DIR/.sys.v#.vfile/ | grep -c 'eos.ino' | grep -w 1"
+  runtest "### Ls        " unix SUCCESS "" eosj ls "-a $HLPRESERVE_DIR/.sys.v#.vfile/ | jq -e '[.ls[].name | select(contains(\"eos.ino\"))] | length == 1'"
   runtest "### Rm        " unix SUCCESS "" eos rm "$HLPRESERVE_DIR/vfile.hardlink"
-  runtest "### Ls        " unix SUCCESS "" eos ls "-a $HLPRESERVE_DIR/.sys.v#.vfile/ | grep -c 'eos.ino' | grep -w 0"
+  runtest "### Ls        " unix SUCCESS "" eosj ls "-a $HLPRESERVE_DIR/.sys.v#.vfile/ | jq -e '[.ls[].name | select(contains(\"eos.ino\"))] | length == 0'"
   runtest "### Rm        " unix SUCCESS "" eos rm -r "$HLPRESERVE_DIR"
   # the last hard link of a target in a clone goes while the directory of the
   # target can't be found: the clone can't be created, and the target must keep

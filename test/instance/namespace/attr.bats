@@ -3,8 +3,8 @@ load ../instance
 
 @test "attr set, ls, get and rm" {
   runtest "### Attr Set  " unix SUCCESS "" eos attr set default=replica "/eos/$EOS_TEST_INSTANCE/test"
-  runtest "### Attr Ls   " unix SUCCESS "" eos attr ls "/eos/$EOS_TEST_INSTANCE/test | grep sys | wc -l | grep -w 6"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get "sys.forced.space /eos/$EOS_TEST_INSTANCE/test  | grep default"
+  runtest "### Attr Ls   " unix SUCCESS "" eosj attr ls "/eos/$EOS_TEST_INSTANCE/test | jq -r '.attr.ls[] | paths(scalars) | join(\".\")' | grep -c '^sys\.' | grep -w 6"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get sys.forced.space "/eos/$EOS_TEST_INSTANCE/test | jq -r '.attr.get[].sys.forced.space // empty' | grep default"
   runtest "### Attr Rm   " unix SUCCESS "" eos attr rm  "sys.forced.blocksize /eos/$EOS_TEST_INSTANCE/test"
   runtest "### Attr Rm   " unix SUCCESS "" eos attr rm  "sys.forced.checksum /eos/$EOS_TEST_INSTANCE/test"
   runtest "### Attr Rm   " unix SUCCESS "" eos attr rm  "sys.forced.layout /eos/$EOS_TEST_INSTANCE/test"
@@ -15,15 +15,15 @@ load ../instance
   runtest "### Attr Set  " unix SUCCESS "" eos attr rm sys.forced.atomic "/eos/$EOS_TEST_INSTANCE/test"
   runtest "### Attr Set  " unix SUCCESS "" eos rm "/eos/$EOS_TEST_INSTANCE/test/file.atomic"
   runtest "### Attr Set  " unix SUCCESS "" eos attr set user.attr.test=foo "/eos/$EOS_TEST_INSTANCE/test/file"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.attr.test "/eos/$EOS_TEST_INSTANCE/test/file | grep foo"
-  runtest "### Attr Get  " unix ERROR "" eos attr get user.attr.bar "/eos/$EOS_TEST_INSTANCE/test/file | grep foo"
-  runtest "### Attr Ls   " unix SUCCESS "" eos attr ls "/eos/$EOS_TEST_INSTANCE/test/file | grep foo"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.attr.test "/eos/$EOS_TEST_INSTANCE/test/file | jq -r '.attr.get[].user.attr.test // empty' | grep foo"
+  runtest "### Attr Get  " unix ERROR "" eosj attr get user.attr.bar "/eos/$EOS_TEST_INSTANCE/test/file | jq -r '.attr.get[].user.attr.bar // empty' | grep foo"
+  runtest "### Attr Ls   " unix SUCCESS "" eosj attr ls "/eos/$EOS_TEST_INSTANCE/test/file | jq -r '.attr.ls[].user.attr.test // empty' | grep -x foo"
   runtest "### Attr Rm   " unix SUCCESS "" eos attr rm user.attr.test "/eos/$EOS_TEST_INSTANCE/test/file"
   runtest "### Attr Rm   " unix ERROR "" eos attr rm user.attr.test "/eos/$EOS_TEST_INSTANCE/test/file"
   runtest "### SpaceAttr " unix SUCCESS "" eos space config default space.attr.sys.foo=bar
-  runtest "### SpaceAttr " unix SUCCESS "" eos attr get sys.foo "/eos/$EOS_TEST_INSTANCE/test/  | grep bar"
+  runtest "### SpaceAttr " unix SUCCESS "" eosj attr get sys.foo "/eos/$EOS_TEST_INSTANCE/test/  | jq -r '.attr.get[].sys.foo // empty' | grep bar"
   runtest "### SpaceAttr " unix SUCCESS "" eos space config rm default space.attr.sys.foo
-  runtest "### SpaceAttr " unix ERROR "" eos attr get sys.foo "/eos/$EOS_TEST_INSTANCE/test/  | grep bar"
+  runtest "### SpaceAttr " unix ERROR "" eosj attr get sys.foo "/eos/$EOS_TEST_INSTANCE/test/  | jq -r '.attr.get[].sys.foo // empty' | grep bar"
 }
 
 @test "attr ls and get in JSON" {
@@ -37,6 +37,9 @@ load ../instance
   runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.attr.json "/eos/$EOS_TEST_INSTANCE/test/file | jq -r '.attr.get[].user.attr.json' | grep -w 'value'"
   runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.attr.json2 "/eos/$EOS_TEST_INSTANCE/test/file | jq -r '.attr.get[].user.attr.json2' | grep -w '2ndvalue'"
   runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.attr.json3 "/eos/$EOS_TEST_INSTANCE/test/file | jq -r '.attr.get[].user.attr.json3' | grep -w '3'"
+  # A value that looks like a number stays a string
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.attr.json3 "/eos/$EOS_TEST_INSTANCE/test/file | jq -e '.attr.get[].user.attr.json3 == \"3\"'"
+  runtest "### Attr Ls   " unix SUCCESS "" eosj attr ls "/eos/$EOS_TEST_INSTANCE/test/file | jq -e 'any(.attr.ls[]; .user.attr.json3 == \"3\")'"
 }
 
 @test "literal quotes and backslash-quote values stay apart" {
@@ -59,10 +62,10 @@ load ../instance
   # Test fid|fxid|pid|pxid identifiers for attributes
   fid=$(command eos -j -b root://$EOS_TEST_REDIRECTOR fileinfo "/eos/$EOS_TEST_INSTANCE/test/file" | jq -r .id)
   runtest "### Attr Set  " unix SUCCESS "" eos attr set user.attr.key='value' "fid:${fid}"
-  runtest "### Attr Get  " unix SUCCESS "" eos attr get user.attr.key "fid:${fid} | grep -w 'value'"
+  runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.attr.key "fid:${fid} | jq -r '.attr.get[].user.attr.key // empty' | grep -w 'value'"
   runtest "### Attr Get  " unix SUCCESS "" eosj attr get user.attr.key "fid:${fid} | jq -r '.attr.get[].user.attr.key' | grep -w 'value'"
   runtest "### Attr Rm   " unix SUCCESS "" eos attr rm user.attr.key "fid:${fid}"
-  runtest "### Attr Ls   " unix SUCCESS "" eos attr ls "fid:${fid} | wc -l | grep -w 4"
+  runtest "### Attr Ls   " unix SUCCESS "" eosj attr ls "fid:${fid} | jq -r '.attr.ls[] | paths(scalars) | join(\".\")' | wc -l | grep -w 4"
   runtest "### Attr Get  " unix ERROR "" eos attr get user.attr.key "fid:invalid"
   runtest "### Attr Get  " unix ERROR "" eos attr get user.attr.key "fxid:123456"
   runtest "### Attr Get  " unix ERROR "" eos attr get user.attr.key "pxid:"

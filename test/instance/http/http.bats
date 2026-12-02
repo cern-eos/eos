@@ -21,7 +21,7 @@ HTTPDIR=eos/$EOS_TEST_INSTANCE/test/instancetest/http.dir
   runtest "### Attr Set     " unix SUCCESS "" eos attr set user.preserve=kept /$HTTPDIR/preserve
   HTTPPRESERVE_FID=$(command eos -j -b root://$EOS_TEST_REDIRECTOR fileinfo "/$HTTPDIR/preserve" 2>/dev/null | jq -r .id)
   runtest "### Http PUT     " unix SUCCESS "" curl -v --capath "${capath}" --cert "${cert}" --cacert "${cacert}" --key "${key}" --location --fail --silent --upload-file /etc/passwd https://$EOS_TEST_FULL_REDIRECTOR:${EOS_HTTPS_PORT}/$HTTPDIR/preserve?eos.xattr.preserve=1
-  runtest "### Attr Get     " unix SUCCESS "" eos attr get user.preserve "/$HTTPDIR/preserve | grep kept"
+  runtest "### Attr Get     " unix SUCCESS "" eosj attr get user.preserve "/$HTTPDIR/preserve | jq -r '.attr.get[].user.preserve // empty' | grep kept"
   HTTPPRESERVE_NEWFID=$(command eos -j -b root://$EOS_TEST_REDIRECTOR fileinfo "/$HTTPDIR/preserve" 2>/dev/null | jq -r .id)
   runtest "### Fid          " unix SUCCESS "" shell test "-n" "\"$HTTPPRESERVE_FID\""
   runtest "### Fid          " unix SUCCESS "" shell test "\"$HTTPPRESERVE_FID\"" "!=" "null"

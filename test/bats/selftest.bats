@@ -25,16 +25,17 @@ case "$*" in
   "ns mutex") echo "order checking is : $(< $STUB/order)" ;;
   "ns mutex --toggleorder")
     [ "$(< $STUB/order)" = on ] && echo off > $STUB/order || echo on > $STUB/order ;;
-  "space status default -m") echo "a=1 policy.x=2" ;;
-  "fs ls -m") echo "host=$(hostname -f) id=1 configstatus=rw"; echo "host=other.host id=2 configstatus=ro" ;;
-  "fs status 2") echo "scan_disk_interval               := 14400" ;;
-  "group ls -m") echo "type=groupview name=default.0 status=on dev.stat.statfs.filled=0.06"
-    echo "type=groupview name=default.10 status=on dev.stat.statfs.filled=9.99" ;;
-  "-j fileinfo /f") echo '{"id":7,"locations":[{"fsid":1,"fstpath":"/d/1/a"},{"fsid":2,"fstpath":"/d/2/a"}]}' ;;
-  "attr get user.x /f") echo 'user.x="v 1"' ;;
-  "recycle ls -m -n --all")
-    echo "recycle=ls uid=3 gid=4 restore-path=/d/f restore-key=fxid:1 size=1"
-    echo "recycle=ls uid=5 gid=6 restore-path=/d/f2 restore-key=fxid:2 size=1" ;;
+  "-j space status default") echo '{"result":[{"a":1,"policy":{"x":2}}]}' ;;
+  "-j fs ls") echo '{"result":[{"host":"'$(hostname -f)'","id":1,"configstatus":"rw"},{"host":"other.host","id":2,"configstatus":"ro"}]}' ;;
+  "-j fs status 2") echo '{"result":[{"scan_disk_interval":"14400"}]}' ;;
+  "-j group ls") echo '{"result":[{"name":"default.0","dev":{"stat":{"statfs":{"filled":0.06}}}},{"name":"default.10","dev":{"stat":{"statfs":{"filled":9.99}}}}]}' ;;
+  "-j fileinfo /f") echo '{"id":7,"mode":416,"locations":[{"fsid":1,"fstpath":"/d/1/a"},{"fsid":2,"fstpath":"/d/2/a"}]}' ;;
+  "-j fileinfo /d/") echo '{"id":8,"mode":16832,"treesize":0}' ;;
+  "-j attr get user.x /f") echo '{"attr":{"get":[{"user":{"x":"v 1"}}]},"retc":"0"}' ;;
+  "-j attr get user.none /f") echo '{"attr":{"get":[]},"retc":"2"}' ;;
+  "-j recycle ls -n --all")
+    echo '{"result":[{"uid":3,"gid":4,"restore-path":"/d/f","restore-key":"fxid:1","size":1},'
+    echo '{"uid":5,"gid":6,"restore-path":"/d/f2","restore-key":"fxid:2","size":1}]}' ;;
 esac
 EOF
   # xrdcp: <url>/<path> is $STUB/fs/<path>
@@ -224,6 +225,27 @@ fs config 2 configstatus=ro"
   run -0 grep "recycle purge" $STUB/eos.calls
   assert_output "-r 3 4 recycle purge -k fxid:1
 -r 5 6 recycle purge -k fxid:2"
+}
+
+@test "value_of: the dots of a key are the levels, an object gives its status" {
+  j='{"stat":{"active":"online"},"balancer":{"status":"off","threshold":20},"detached":false,"n":0}'
+  [ "$(value_of stat.active <<< "$j")" = online ]
+  [ "$(value_of balancer <<< "$j")" = off ]
+  [ "$(value_of balancer.threshold <<< "$j")" = 20 ]
+  [ "$(value_of detached <<< "$j")" = false ]
+  [ "$(value_of n <<< "$j")" = 0 ]
+  [ -z "$(value_of stat.active.x <<< "$j")" ]
+  [ -z "$(value_of nokey <<< "$j")" ]
+}
+
+@test "md_field: the -m names of fid, nrep and mode, and empty if missing" {
+  [ "$(md_field /f fid)" = 7 ]
+  [ "$(md_field /f nrep)" = 2 ]
+  [ "$(md_field /f mode)" = 0640 ]
+  [ "$(md_field /d/ mode)" = 40700 ]
+  [ "$(md_field /d/ treesize)" = 0 ]
+  [ -z "$(md_field /d/ nrep)" ]
+  [ -z "$(md_field /f nokey)" ]
 }
 
 @test "group_value: one value of one group, not of a group with a longer name" {

@@ -17,7 +17,7 @@ load ../instance
   runtest "### Dowl Lfn  " unix ERROR   "" download  "$EOS_TEST_TESTSYS/dumpit" "/eos/$EOS_TEST_INSTANCE/test/instancetest/enoent" "-OSeos.lfn=/eos/$EOS_TEST_INSTANCE/test/instancetest/passwd.1"
   runtest "### Dowl Pfx  " unix SUCCESS "" download  "$EOS_TEST_TESTSYS/dumpit" "/test/instancetest/passwd" "-OSeos.prefix=/eos/$EOS_TEST_INSTANCE/"
   runtest "### Dowl Pfx  " unix ERROR   "" download  "$EOS_TEST_TESTSYS/dumpit" "/test/instancetest/passwd" "-OSeos.prefix=/eos/faulty/"
-  runtest "### Find      " unix SUCCESS "" eos find "-f --count /eos/$EOS_TEST_INSTANCE/test/ | grep nfiles=1"
+  runtest "### Find      " unix SUCCESS "" eosj find "-f --count /eos/$EOS_TEST_INSTANCE/test/ | jq -e '.nfiles >= 1'"
   runtest "### Rem       " unix ERROR   "" eos rm    "/eos/$EOS_TEST_INSTANCE/test/instancetest/passwd.1"
   runtest "### FileInfo  " unix ERROR   "" eos fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/passwd.1"
   runtest "### Stat      " unix SUCCESS "" meta stat "/eos/$EOS_TEST_INSTANCE/test/instancetest/passwd"
@@ -124,14 +124,18 @@ load ../instance
 }
 
 @test "space define, set and rm" {
-  runtest "### MkSpace   " unix SUCCESS "" eos "space define __test__"
+  runtest "### MkSpace   " unix SUCCESS "" eos "space define __test__ 1 1"
   runtest "### SetSpace  " unix SUCCESS "" eos "space set __test__ on "
+  runtest "### MkGroup   " unix SUCCESS "" eos "group set __test__.0 on"
   runtest "### RmSpace   " unix SUCCESS "" eos "space rm __test__"
+  # The keys of the space and of its groups leave the configuration
+  runtest "### RmSpace   " unix SUCCESS "" eos "config dump | grep -cE '/(space/__test__#|group/__test__\.)' | grep -qx 0"
 }
 
 @test "group set and rm" {
   runtest "### MkGroup   " unix SUCCESS "" eos "group set __test__ on"
   runtest "### RmGroup   " unix SUCCESS "" eos "group rm __test__"
+  runtest "### RmGroup   " unix SUCCESS "" eos "config dump | grep -c '/group/__test__#' | grep -qx 0"
 }
 
 @test "node set and rm, and eos-rename-test" {
@@ -145,24 +149,15 @@ load ../instance
   # The FST reserves the booking size on the disk. When the file systems share
   # the disk of /var, this fills /var and the FSTs set all of them to ro.
   local fs_path
-  fs_path=$(command eos -b root://$EOS_TEST_REDIRECTOR fs ls -m | sed -n 's/.* path=\([^ ]*\).*/\1/p' | head -1)
+  fs_path=$(command eos -j -b root://$EOS_TEST_REDIRECTOR fs ls | jq -r '.result[0].path')
   if [ -d "$fs_path" ] && [ "$(stat -c %d "$fs_path")" = "$(stat -c %d /var)" ]; then
     skip "the file systems share the disk of /var"
   fi
   # Get the the minimum amount of free space on any of the file systems
-  fs_min_size=$(command eos -b $EOSROLE root://$EOS_TEST_REDIRECTOR geosched show -m snapshot default.0 plct |
-  grep fsid |
-  gawk -M -v RS=" |\n" -F= '/^(fsid|totW)=/{ if($1=="fsid") f=$2; else print $2, f }' |
-  sort -rn |
-  tail -1 |
-  awk '{print $1;}')
-
-  fs_max_size=$(command eos -b $EOSROLE root://$EOS_TEST_REDIRECTOR geosched show -m snapshot default.0 plct |
-  grep fsid |
-  gawk -M -v RS=" |\n" -F= '/^(fsid|totW)=/{ if($1=="fsid") f=$2; else print $2, f }' |
-  sort -rn |
-  head -1 |
-  awk '{print $1;}')
+  fs_min_size=$(command eos -j -b $EOSROLE root://$EOS_TEST_REDIRECTOR geosched show snapshot default.0 plct |
+    jq '[.geosched.showsnapshot[] | select(.fsid) | .totW] | min')
+  fs_max_size=$(command eos -j -b $EOSROLE root://$EOS_TEST_REDIRECTOR geosched show snapshot default.0 plct |
+    jq '[.geosched.showsnapshot[] | select(.fsid) | .totW] | max')
 
   # Tests for the replica layout
   runtest "### Mkdir     " unix SUCCESS "" eos "mkdir /eos/$EOS_TEST_INSTANCE/test/instancetest/replica"
@@ -277,20 +272,20 @@ load ../instance
 @test "a bogus checksum type on a read does not fail the download" {
   # a bogus checksum type on a read must neither fail the download nor touch the file
   runtest "### DownlCks  " unix SUCCESS "" download  "$EOS_TEST_TESTSYS/dumpit" "/eos/$EOS_TEST_INSTANCE/test/instancetest/faulty-checksum1k" "-OSeos.checksum=deadbeef\&eos.checksumtype=does_not_exist"
-  runtest "### FileInfo  " unix SUCCESS "" eos fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/faulty-checksum1k -m | grep nrep=1"
+  runtest "### FileInfo  " unix SUCCESS "" eosj fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/faulty-checksum1k | jq -e '.locations | length == 1'"
   runtest "### UploadCks " unix SUCCESS "" upload    "$TESTSYSFILE0K" "/eos/$EOS_TEST_INSTANCE/test/instancetest/good-checksum0k" "-ODeos.checksum=00000001"
   runtest "### Rem       " unix SUCCESS "" eos rm    "/eos/$EOS_TEST_INSTANCE/test/instancetest/good-checksum0k"
   runtest "### UploadCks " unix ERROR "" upload    "$TESTSYSFILE1K" "/eos/$EOS_TEST_INSTANCE/test/instancetest/faulty-checksum1k" "-ODeos.checksum=00000000"
-  runtest "### FileInfo  " unix ERROR "" eos fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/faulty-checksum1k -m | grep nrep=0"
+  runtest "### FileInfo  " unix ERROR "" eosj fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/faulty-checksum1k | jq -e '(.locations // empty) | length == 0'"
   runtest "### Rem       " unix IGNORE  "" eos rm    "/eos/$EOS_TEST_INSTANCE/test/instancetest/faulty-checksum1k"
   runtest "### UploadCks " unix ERROR "" upload    "$TESTSYSFILE1K" "/eos/$EOS_TEST_INSTANCE/test/instancetest/faulty-checksum1k" "-ODeos.checksum=00000000"
-  runtest "### FileInfo  " unix ERROR "" eos fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/faulty-checksum1k -m | grep nrep=0"
+  runtest "### FileInfo  " unix ERROR "" eosj fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/faulty-checksum1k | jq -e '(.locations // empty) | length == 0'"
   runtest "### Rem       " unix IGNORE  "" eos rm    "/eos/$EOS_TEST_INSTANCE/test/instancetest/faulty-checksum1k"
   runtest "### Attr      " unix SUCCESS "" eos attr rm sys.forced.checksum /eos/$EOS_TEST_INSTANCE/test/instancetest/
   runtest "### UploadSz  " unix SUCCESS "" upload    "$TESTSYSFILE1K" "/eos/$EOS_TEST_INSTANCE/test/instancetest/faulty-size1k" "-ODeos.targetsize=1024"
-  runtest "### FileInfo  " unix SUCCESS "" eos fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/faulty-size1k -m | grep nrep=1"
+  runtest "### FileInfo  " unix SUCCESS "" eosj fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/faulty-size1k | jq -e '.locations | length == 1'"
   runtest "### UploadSz  " unix ERROR "" upload    "$TESTSYSFILE1K" "/eos/$EOS_TEST_INSTANCE/test/instancetest/faulty-size1k" "-ODeos.targetsize=1000"
-  runtest "### FileInfo  " unix ERROR "" eos fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/faulty-size1k -m | grep nrep=0"
+  runtest "### FileInfo  " unix ERROR "" eosj fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/faulty-size1k | jq -e '(.locations // empty) | length == 0'"
   runtest "### Rem       " unix IGNORE  "" eos rm    "/eos/$EOS_TEST_INSTANCE/test/instancetest/faulty-size1k"
 }
 
@@ -322,11 +317,11 @@ load ../instance
   runtest "### Attr      " unix SUCCESS "" eos "attr set sys.owner.auth=* /eos/$EOS_TEST_INSTANCE/test/instancetest/owner-auth"
   runtest "### Chown     " unix SUCCESS "" eos chown 2000:2001 "/eos/$EOS_TEST_INSTANCE/test/instancetest/owner-auth"
   runtest "### Upload-L3 " unix SUCCESS "" upload   "/etc/group" "/eos/$EOS_TEST_INSTANCE/test/instancetest/owner-auth/l1/l2/l3/f1"
-  runtest "### Vfy-Uid   " unix SUCCESS "" eos fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/owner-auth/l1/l2/l3/f1 -m | grep uid=2000"
-  runtest "### Vfy-Gid   " unix SUCCESS "" eos fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/owner-auth/l1/l2/l3/f1 -m | grep gid=2001"
+  runtest "### Vfy-Uid   " unix SUCCESS "" eosj fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/owner-auth/l1/l2/l3/f1 | jq -e '.uid == 2000'"
+  runtest "### Vfy-Gid   " unix SUCCESS "" eosj fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/owner-auth/l1/l2/l3/f1 | jq -e '.gid == 2001'"
   runtest "### Upload-L1 " unix SUCCESS "" upload   "/etc/group" "/eos/$EOS_TEST_INSTANCE/test/instancetest/owner-auth/f1"
-  runtest "### Vfy-Uid   " unix SUCCESS "" eos fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/owner-auth/f1 -m | grep uid=2000"
-  runtest "### Vfy-Gid   " unix SUCCESS "" eos fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/owner-auth/f1 -m | grep gid=2001"
+  runtest "### Vfy-Uid   " unix SUCCESS "" eosj fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/owner-auth/f1 | jq -e '.uid == 2000'"
+  runtest "### Vfy-Gid   " unix SUCCESS "" eosj fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/owner-auth/f1 | jq -e '.gid == 2001'"
   runtest "### Rem       " unix SUCCESS "" eos rm -r "/eos/$EOS_TEST_INSTANCE/test/instancetest/owner-auth/"
 }
 
@@ -346,7 +341,9 @@ load ../instance
   runtest "### Version   " unix SUCCESS "" eos "version | grep EOS_INSTANCE"
   runtest "### Version   " unix SUCCESS "" eos "version | grep EOS_CLIENT_VERSION"
   runtest "### Version   " unix SUCCESS "" eos "version | grep EOS_SERVER_VERSION"
-  runtest "### Version   " unix SUCCESS "" eos "version -m | grep xrootd.version"
+  # The CTA system tests read EOS_INSTANCE from "eos -j version"
+  runtest "### Version   " unix SUCCESS "" eosj version "| jq -e '.version | add | .EOS_INSTANCE and .EOS_SERVER_VERSION'"
+  runtest "### Version   " unix SUCCESS "" eosj version "-m | jq -e '.version[0] | .xrootd.version and .eos.instance.version and .eos.lazyopen'"
   runtest "### Tui Ver   " unix SUCCESS "" eos "tui --version"
 }
 
@@ -418,4 +415,8 @@ load ../instance
   runtest "### Access    " unix SUCCESS "" eos "access allow user nobody"
   runtest "### Access    " unix ERROR shell runuser -u nobody eos access ls
   runtest "### Access    " unix SUCCESS "" eos "access unallow user nobody"
+}
+
+@test "fs status of an unknown fsid gives an error message" {
+  runtest "### FsStatus  " unix SUCCESS "" eos "fs status 999999 2>&1 | grep -q 'no filesystem with fsid=999999'"
 }

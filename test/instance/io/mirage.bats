@@ -8,5 +8,5 @@ load ../instance
 
 @test "eos health reports the group default.0" {
   # HEALTH
-  runtest "### Health    " unix SUCCESS "" eos health "-m | grep \"default\.0\""
+  runtest "### Health    " unix SUCCESS "" eosj health "| jq -e 'any(.result[]; tostring | contains(\"default.0\"))'"
 }

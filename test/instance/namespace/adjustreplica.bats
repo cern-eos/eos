@@ -22,7 +22,7 @@ ADJUST_TEST_FILE="${ADJUST_TEST_DIR}/file.dat"
   mapfile -t array_fsids < <(echo "$list_fsids"; echo "$adj_fsid")
   source_fsid=${array_fsids[0]}
   target_fsid=0
-  NUM_FST=$(command eos -b $EOSROLE root://$EOS_TEST_REDIRECTOR fs ls | awk '{ if (($6 ~ /booted/) || ($7 ~ /booted/)) c++} END {print c}')
+  NUM_FST=$(command eos -j -b $EOSROLE root://$EOS_TEST_REDIRECTOR fs ls | jq '[.result[] | select(.stat.boot == "booted")] | length')
   for ((i=1; i<=${NUM_FST}; i++)); do if [[ ! " ${array_fsids[*]} " == *" $i "* ]]; then target_fsid=$i; break; fi done
   runtest "### Target    " unix SUCCESS "" shell test "${target_fsid}" -ne 0
   runtest "### Replicate " unix SUCCESS "" eos file replicate ${ADJUST_TEST_FILE} ${source_fsid} ${target_fsid}

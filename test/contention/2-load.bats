@@ -94,7 +94,7 @@ load_op walk    fsck_report          'eos fsck report'
 load_op walk    find                 'eos find --count $base'
 load_op walk    find_fs              'eos find -f --fid --fs --checksum $base'
 load_op walk    oldfind              'eos oldfind -f $base'
-load_op walk    quota_ls             'eos quota ls -m -p $base'
+load_op walk    quota_ls             'eos -j quota ls -p $base'
 # Prints the tracked entries: the scan runs also with the tracker off
 load_op walk    tracker_scan         'eos space tracker'
 

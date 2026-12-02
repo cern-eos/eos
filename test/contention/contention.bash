@@ -54,11 +54,10 @@ info() {
 # file drop also drops the last one, and two workers that drop one replica
 # each would leave the file without data.
 drop_replica() {
-  local md nrep
-  md=$(eos fileinfo $1 -m 2>/dev/null | tr ' ' '\n')
-  nrep=$(grep -m1 "^nrep=" <<< "$md" | cut -d= -f2)
-  [ "${nrep:-0}" -ge 2 ] || return 0
-  eos file drop $1 $(grep -m1 "^fsid=" <<< "$md" | cut -d= -f2)
+  local md
+  md=$(eos -j fileinfo $1 2>/dev/null) || return 0
+  [ "$(jq '.locations | length' <<< "$md")" -ge 2 ] || return 0
+  eos file drop $1 $(jq '.locations[0].fsid' <<< "$md")
 }
 
 # rest_call <command> <path>: a request to the REST gateway
@@ -80,8 +79,8 @@ file_locations() {
 # at most once a minute, so wait for that first.
 project_quota() {
   sleep 61
-  eos quota ls -m -p $base | grep gid=project |
-    sed -E 's/.*usedlogicalbytes=(-?[0-9]+) usedfiles=(-?[0-9]+).*/\1 \2/'
+  eos -j quota ls -p $base |
+    jq -r '.result[] | select(.gid == "project") | "\(.usedlogicalbytes) \(.usedfiles)"'
 }
 
 # "<tree size> <tree files> <tree containers>" of a directory. The MGM applies
@@ -137,7 +136,7 @@ run_worker() {
     wfile=""
 
     if [[ $cmds == *'$wfile'* ]]; then
-      wfile=$(eos ls $d 2>/dev/null | grep -E "^(write|big)[0-9]" | shuf -n 1)
+      wfile=$(json '.ls[].name | select(test("^(write|big)[0-9]"))' ls $d 2>/dev/null | shuf -n 1)
       [ -n "$wfile" ] && wfile=$d/$wfile
     fi
 
@@ -161,7 +160,7 @@ run_load() {
   kinds=$(printf '%s\n' "${load_kind[@]}" | awk '!seen[$0]++' |
             grep -vxF -f <(printf '%s\n' $skip) | xargs)
   # For the end checks
-  eos ns stat -m | tr ' ' '\n' | grep "^ns.total.files=" | cut -d= -f2 > $logs/files_before
+  ns_files > $logs/files_before
   wc -l < $mgmlog > $logs/log_lines 2>/dev/null || echo 0 > $logs/log_lines
   end=$(($(date +%s) + duration))
   # On an interrupt, stop the workers. teardown_suite undoes the drain.
@@ -240,9 +239,20 @@ converter_restore() {
   rm -f $logs/converter.on
 }
 
+# ns_files: the number of files of the namespace
+ns_files() {
+  eos -j ns stat | jq '[.result[] | .ns.total.files? | numbers] | first'
+}
+
+# quota_entries <path>: the number of quota entries (users and groups) of the
+# quota node of <path>
+quota_entries() {
+  eos -j quota ls | jq --arg p "$1" '[.result[] | select(.space == $p)] | length'
+}
+
 # True if a quota node covers the recycle bin
 recycle_quota() {
-  eos quota ls -m -p "$(eos attr get sys.recycle $base/r | cut -d '"' -f2)" >/dev/null 2>&1
+  eos -j quota ls -p "$(attr_value $base/r sys.recycle)" >/dev/null 2>&1
 }
 
 # ------------------------------------------------------------------------------

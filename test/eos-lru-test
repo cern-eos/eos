@@ -94,10 +94,8 @@ seen=$(mktemp)
 SUCCESS=false
 
 for ((i = 0; i < 200; i++)); do # 40 s
-  # A job is <fid as 16 hex digits>:<space>#<layout>, the space can be empty
-  eos convert list | grep -o '[0-9a-f]\{16\}:[^ #]*#' | while read -r x; do
-    echo $((16#${x%%:*}))
-  done >> "$seen"
+  # The keys are the decimal fids of the pending jobs
+  eos -j convert list | jq -r 'keys[]' >> "$seen"
   if [ "$(sort -nu "$seen")" = "$expected" ]; then
     SUCCESS=true
     break

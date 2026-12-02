@@ -70,14 +70,14 @@ never_ok="other_fsck_repair race_hot_convert"
   done
 
   for fsid in ${fsids[@]}; do
-    eos fs dumpmd $fsid -m | grep -F "&container=$base/" |
-      sed -E "s/.*&id=([0-9]+)&.*/\1 $fsid/"
+    eos -j fs dumpmd $fsid -m | jq -r --arg b "$base/" --arg fs $fsid \
+      '.result[] | select(.container | startswith($b)) | "\(.id) \($fs)"'
   done | sort > $logs/locations.fs
   diff $logs/locations $logs/locations.fs
 }
 
 @test "the FST replicas have the size and checksum of the namespace" {
-  eos find -f $base 2>/dev/null | grep -v " -> " | while read f; do
+  json '.[] | select(has("target") | not) | .path' find -f $base 2>/dev/null | while read f; do
     eos file check $f %size%checksum%silent >/dev/null 2>&1 || echo $f
   done > $logs/replicas.bad
   none cat $logs/replicas.bad
@@ -129,7 +129,7 @@ never_ok="other_fsck_repair race_hot_convert"
   before=$(cat $logs/files_before)
 
   for k in $(seq 1 60); do
-    n=$(eos ns stat -m | tr " " "\n" | grep "^ns.total.files=" | cut -d= -f2)
+    n=$(ns_files)
     [ $n -le $before ] && return 0
     sleep 5
   done

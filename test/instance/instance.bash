@@ -111,7 +111,9 @@ downloadh () {
 wait_atomic_uploads () {
     local dir=$1 name=$2 count=$3 i
     for i in $(seq 1 300); do
-      if [ "$(command eos -b root://$EOS_TEST_REDIRECTOR ls -a "$dir" 2>/dev/null | grep -cF -e ".sys.a#.$name." -e ".sys.a#.v#$name.")" = "$count" ]; then
+      if [ "$(command eos -j -b root://$EOS_TEST_REDIRECTOR ls -a "$dir" 2>/dev/null |
+            jq --arg a ".sys.a#.$name." --arg v ".sys.a#.v#$name." \
+              '[.ls[].name | select(contains($a) or contains($v))] | length')" = "$count" ]; then
         return 0
       fi
       sleep 0.1
@@ -204,9 +206,9 @@ version_names_take () {
     local path=$1 info ctime fxid i
     local vdir
     vdir="$(dirname "$path")/.sys.v#.$(basename "$path")"
-    info=$(command eos -b root://$EOS_TEST_REDIRECTOR fileinfo "$path" -m) || return 1
-    ctime=$(echo "$info" | tr ' ' '\n' | sed -n 's/^ctime=\([0-9]*\)\..*/\1/p')
-    fxid=$(echo "$info" | tr ' ' '\n' | sed -n 's/^fxid=//p')
+    info=$(command eos -j -b root://$EOS_TEST_REDIRECTOR fileinfo "$path") || return 1
+    ctime=$(jq -r '.ctime | values' <<< "$info")
+    fxid=$(jq -r '.fxid | values' <<< "$info")
     echo "version_names_take $path ctime=$ctime fxid=$fxid" >> $EOSCERTLOG
     test -n "$ctime" && test -n "$fxid" || return 1
     echo "$fxid" > "$EOS_TEST_TESTSYS/versioning.taken"
@@ -218,9 +220,9 @@ version_names_take () {
 version_names_file_kept () {
     local fxid info
     fxid=$(cat "$EOS_TEST_TESTSYS/versioning.taken")
-    info=$(command eos -b root://$EOS_TEST_REDIRECTOR fileinfo "$1" -m 2>> $EOSCERTLOG)
+    info=$(command eos -j -b root://$EOS_TEST_REDIRECTOR fileinfo "$1" 2>> $EOSCERTLOG)
     echo "version_names_file_kept $1 taken=$fxid $info" >> $EOSCERTLOG
-    echo "$info" | tr ' ' '\n' | grep -qx "fxid=$fxid"
+    [ "$(jq -r '.fxid | values' <<< "$info")" = "$fxid" ]
 }
 # upload <src> to <dst> with the xrdcp options that follow, succeeds if the
 # commit discards it as an overlapping atomic upload
@@ -267,7 +269,7 @@ hl_clone_purge () {
 }
 
 hl_target_name () {
-    command eos -b root://$EOS_TEST_REDIRECTOR ls -a "$1" | grep -F '...eos.ino...'
+    command eos -j -b root://$EOS_TEST_REDIRECTOR ls -a "$1" | jq -r '.ls[].name | select(contains("...eos.ino..."))'
 }
 
 hl_target_hidden () {
@@ -304,9 +306,9 @@ hl_target_holds () {
     name=$(hl_target_name "$dir")
     # a read alone proves nothing: a file without locations gets placed on a file
     # system, and reads back until the FST has deleted its contents
-    info=$(command eos -b root://$EOS_TEST_REDIRECTOR fileinfo "$dir/$name" -m) || return 1
+    info=$(command eos -j -b root://$EOS_TEST_REDIRECTOR fileinfo "$dir/$name") || return 1
     echo "$info" >> $EOSCERTLOG
-    echo "$info" | grep -q -w 'nrep=0' && return 1
+    [ "$(jq '.locations | length' <<< "$info")" != 0 ] || return 1
     command xrdcp -f "root://$EOS_TEST_REDIRECTOR/$dir/$name" "$local_copy" >> $EOSCERTLOG 2>&1 &&
       diff "$src" "$local_copy" >> $EOSCERTLOG 2>&1
 }
@@ -317,7 +319,7 @@ layout_is() {
     local layout=$1 f
     shift
     for f; do
-        command eos -b root://$EOS_TEST_REDIRECTOR file info "$f" 2>/dev/null | grep -q "Layout: $layout" || return 1
+        command eos -j -b root://$EOS_TEST_REDIRECTOR fileinfo "$f" 2>/dev/null | jq -e --arg l $layout '.layout == $l' > /dev/null || return 1
     done
 }
 
@@ -325,8 +327,8 @@ layout_is() {
 # eos-rain-test switched some of them off
 all_fs_ready() {
     local fs
-    fs=$(command eos -b root://$EOS_TEST_REDIRECTOR fs ls -m) || return 1
-    ! grep -v ' configstatus=rw ' <<< "$fs" | grep -q . && ! grep -v ' stat.active=online ' <<< "$fs" | grep -q .
+    command eos -j -b root://$EOS_TEST_REDIRECTOR fs ls |
+        jq -e 'all(.result[]; .configstatus == "rw" and .stat.active == "online")' > /dev/null
 }
 
 eos_path_absent () {
@@ -588,7 +590,7 @@ eos_ec_parallel() {
 # the old order eos-lru-test (lru) switched it on before convobf and spaceenc.
 converter_on() {
     local old
-    old=$(command eos -b root://$EOS_TEST_REDIRECTOR convert config list | sed -n 's/.* status=\([a-z]*\).*/\1/p')
+    old=$(command eos -j -b root://$EOS_TEST_REDIRECTOR convert config list | jq -r .config.status)
     [ "$old" = on ] && return 0
     undo command eos -b root://$EOS_TEST_REDIRECTOR convert config set status=${old:-off}
     command eos -b root://$EOS_TEST_REDIRECTOR convert config set status=on
@@ -600,7 +602,8 @@ eos_quota() {
 
 # Succeeds only if a quota node is defined for exactly the given path
 eos_quota_node_exists() {
-    echo eos quota ls -m $1 >& $EOSLASTLOG; eval command eos -b $EOSROLE $EOSAPP root://$EOS_TEST_REDIRECTOR quota ls -m $1 2>> $EOSCERTLOG | grep "space=${1%/}" >> $EOSCERTLOG 2>&1
+    echo eos quota ls $1 >& $EOSLASTLOG; eval command eos -j -b $EOSROLE $EOSAPP root://$EOS_TEST_REDIRECTOR quota ls $1 2>> $EOSCERTLOG |
+        jq -e --arg p "${1%/}/" 'any(.result[]?; .space == $p)' >> $EOSCERTLOG 2>&1
 }
 
 eos_defaultcc() {

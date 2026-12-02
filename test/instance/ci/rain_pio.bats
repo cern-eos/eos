@@ -74,7 +74,7 @@ check_obfuscated() {
   with_plugin xrdcp -f -s $url/$2 $BATS_TEST_TMPDIR/read.dat
   cmp $1 $BATS_TEST_TMPDIR/read.dat
   fell_back read
-  eos file info $2 | grep -Eq 'Crypt: (obfuscated|encrypted)'
+  json '.crypt // empty' fileinfo $2 | grep -Eqx 'obfuscated|encrypted'
 }
 
 # make_dir <dir> <layout> <stripes>: a directory with this layout and adler
@@ -142,7 +142,7 @@ obfuscated_test() {
     fell_back write
     check_obfuscated $other $f
   done
-  [ "$(eos ls "$v/.sys.v#.file.dat" | wc -l)" = 1 ]
+  [ "$(json '.ls | length' ls "$v/.sys.v#.file.dat")" = 1 ]
 
   make_dir $p $1 $nstripes
   eos attr set sys.file.obfuscate=1 $p
