@@ -44,7 +44,6 @@
 #include "common/Constants.hh"
 #include "common/CrashHandler.hh"
 #include "common/FileId.hh"
-#include <string>
 #include "common/FileSystem.hh"
 #include "common/PasswordHandler.hh"
 #include "common/Path.hh"
@@ -85,11 +84,13 @@
 #include <sstream>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string>
 #include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/utsname.h>
 #include <sys/wait.h>
+#include <system_error>
 #include <thread>
 #include <unistd.h>
 
@@ -219,6 +220,55 @@ XrdFstOfs::xrdfstofs_coverage(int sig)
 }
 
 //------------------------------------------------------------------------------
+// Return the exit code of the FST after a shutdown triggered by sig
+//------------------------------------------------------------------------------
+int
+XrdFstOfs::ShutdownExitCode(int sig)
+{
+  if ((sig == SIGTERM) || (sig == SIGINT) || (sig == SIGUSR1)) {
+    return 0;
+  }
+
+  return 1;
+}
+
+//------------------------------------------------------------------------------
+// End the FST process at the end of a shutdown
+//------------------------------------------------------------------------------
+void
+XrdFstOfs::TerminateShutdown(int sig)
+{
+  _exit(ShutdownExitCode(sig));
+}
+
+//------------------------------------------------------------------------------
+// Start a detached thread that ends the process if the shutdown hangs
+//------------------------------------------------------------------------------
+void
+XrdFstOfs::StartShutdownWatchdog(int sig, std::chrono::seconds sync_after,
+                                 std::chrono::seconds exit_after)
+{
+  try {
+    std::thread([sig, sync_after, exit_after]() {
+      std::this_thread::sleep_for(sync_after);
+      eos::common::SyncAll::All();
+      std::this_thread::sleep_for(exit_after - sync_after);
+      fprintf(stderr,
+              "@@@@@@ 00:00:00 op=shutdown msg=\"shutdown timedout after "
+              "%lli seconds\" signal=%i\n",
+              (long long)exit_after.count(), sig);
+      fprintf(stderr, "@@@@@@ 00:00:00 %s", "op=shutdown status=forced-complete\n");
+      _exit(1);
+    }).detach();
+  } catch (const std::system_error& e) {
+    fprintf(stderr,
+            "@@@@@@ 00:00:00 op=shutdown msg=\"failed to start shutdown "
+            "watchdog\" err=\"%s\"\n",
+            e.what());
+  }
+}
+
+//------------------------------------------------------------------------------
 // FST shutdown procedure
 //------------------------------------------------------------------------------
 void
@@ -228,45 +278,16 @@ XrdFstOfs::xrdfstofs_shutdown(int sig)
   ShutDownMutex.Lock(); // this handler goes only one-shot .. sorry !
   auto start_ts = std::chrono::steady_clock::now();
   gOFS.sShutdown = true;
-  pid_t watchdog;
-  pid_t ppid = getpid();
-
-  if (!(watchdog = fork())) {
-    eos::common::SyncAll::AllandClose();
-    // Sleep for an amount of time proportional to the number of filesystems
-    // on the current machine
-    auto timeout = std::chrono::seconds(gOFS.Storage->GetFSCount() * 5);
-    std::this_thread::sleep_for(timeout);
-    fprintf(stderr, "@@@@@@ 00:00:00 op=shutdown msg=\"shutdown timedout after "
-            "%li seconds, signal=%i\n", timeout.count(), sig);
-
-    if (ppid > 1) {
-      kill(ppid, 9);
-    }
-
-    fprintf(stderr, "@@@@@@ 00:00:00 %s", "op=shutdown status=forced-complete\n");
-    kill(getpid(), 9);
-  }
-
+  // Timeout proportional to the number of filesystems on the current machine
+  const std::chrono::seconds timeout(gOFS.Storage->GetFSCount() * 5);
+  StartShutdownWatchdog(sig, std::chrono::seconds(0), timeout);
   eos_static_warning("%s", "op=shutdown msg=\"stopped messaging\"");
   gOFS.Storage->Shutdown();
   eos_static_warning("%s", "op=shutdown msg=\"stopped storage activities\"");
-
-  if (watchdog > 1) {
-    kill(watchdog, 9);
-  }
-
-  int wstatus = 0;
-  wait(&wstatus);
   // Close all file descriptors we can sync or are sockets
   eos::common::SyncAll::AllandCloseFileSocks();
   eos_static_warning("op=shutdown status=completed elapsed_ms=%llu", ElapsedMs(start_ts));
-  // harakiri - yes!
-  (void) signal(SIGABRT, SIG_IGN);
-  (void) signal(SIGINT,  SIG_IGN);
-  (void) signal(SIGTERM, SIG_IGN);
-  (void) signal(SIGQUIT, SIG_IGN);
-  kill(getpid(), 9);
+  TerminateShutdown(sig);
 }
 
 //------------------------------------------------------------------------------
@@ -277,30 +298,13 @@ XrdFstOfs::xrdfstofs_graceful_shutdown(int sig)
 {
   using namespace eos::common;
   eos_static_info("entering the \"graceful\" shutdown procedure");
-  pid_t watchdog;
   static XrdSysMutex grace_shutdown_mtx;
   grace_shutdown_mtx.Lock();
   auto start_ts = std::chrono::steady_clock::now();
   gOFS.sShutdown = true;
   const char* swait = getenv("EOS_GRACEFUL_SHUTDOWN_TIMEOUT");
   std::int64_t wait = (swait ? std::strtol(swait, nullptr, 10) : 390);
-  pid_t ppid = getpid();
-
-  if (!(watchdog = fork())) {
-    std::this_thread::sleep_for(std::chrono::seconds(wait));
-    SyncAll::AllandClose();
-    std::this_thread::sleep_for(std::chrono::seconds(15));
-    fprintf(stderr, "@@@@@@ 00:00:00 %s %li seconds\"\n",
-            "op=shutdown msg=\"shutdown timedout after ", wait);
-
-    if (ppid > 1) {
-      kill(ppid, 9);
-    }
-
-    fprintf(stderr, "@@@@@@ 00:00:00 %s", "op=shutdown status=forced-complete");
-    kill(getpid(), 9);
-  }
-
+  StartShutdownWatchdog(sig, std::chrono::seconds(wait), std::chrono::seconds(wait + 15));
   // Wait for 60 seconds heartbeat timeout (see mgm/FsView) + 30 seconds
   // for in-flight redirections
   eos_static_warning("op=shutdown msg=\"wait 90 seconds for configuration "
@@ -322,23 +326,10 @@ XrdFstOfs::xrdfstofs_graceful_shutdown(int sig)
   eos_static_warning("op=shutdown phase=ongoing_io elapsed_ms=%llu", ElapsedMs(io_ts));
   eos_static_warning("%s", "op=shutdown msg=\"storage object shutdown\"");
   gOFS.Storage->Shutdown();
-
-  if (watchdog > 1) {
-    kill(watchdog, 9);
-  }
-
-  int wstatus = 0;
-  ::wait(&wstatus);
   // Close all file descriptors we can sync or are sockets
   SyncAll::AllandCloseFileSocks();
   eos_static_warning("op=shutdown status=completed elapsed_ms=%llu", ElapsedMs(start_ts));
-  // harakiri - yes!
-  (void) signal(SIGABRT, SIG_IGN);
-  (void) signal(SIGINT,  SIG_IGN);
-  (void) signal(SIGTERM, SIG_IGN);
-  (void) signal(SIGQUIT, SIG_IGN);
-  (void) signal(SIGUSR1, SIG_IGN);
-  kill(getpid(), 9);
+  TerminateShutdown(sig);
 }
 
 //------------------------------------------------------------------------------

@@ -114,6 +114,36 @@ public:
   static void xrdfstofs_graceful_shutdown(int sig);
 
   //----------------------------------------------------------------------------
+  //! Exit code of the FST after a shutdown triggered by the given signal: 0
+  //! for a requested stop (SIGTERM, SIGINT, SIGUSR1), 1 otherwise so that the
+  //! service manager restarts the FST after it shuts itself down.
+  //!
+  //! @param sig signal (or internal code) that triggered the shutdown
+  //----------------------------------------------------------------------------
+  static int ShutdownExitCode(int sig);
+
+  //----------------------------------------------------------------------------
+  //! End the FST process at the end of a shutdown. Uses _exit() since a
+  //! SIGKILL sent to itself is ignored when the FST runs as PID 1 of a PID
+  //! namespace (e.g. in a container).
+  //!
+  //! @param sig signal (or internal code) that triggered the shutdown
+  //----------------------------------------------------------------------------
+  [[noreturn]] static void TerminateShutdown(int sig);
+
+  //----------------------------------------------------------------------------
+  //! Start a detached watchdog thread that ends the process with exit code 1
+  //! if the shutdown does not finish in time. It runs in the FST process so
+  //! that it also works when the FST is PID 1 of a PID namespace.
+  //!
+  //! @param sig signal (or internal code) that triggered the shutdown
+  //! @param sync_after delay before syncing all file descriptors
+  //! @param exit_after delay before ending the process, counted from the start
+  //----------------------------------------------------------------------------
+  static void StartShutdownWatchdog(int sig, std::chrono::seconds sync_after,
+                                    std::chrono::seconds exit_after);
+
+  //----------------------------------------------------------------------------
   //! Constructor
   //----------------------------------------------------------------------------
   XrdFstOfs();
