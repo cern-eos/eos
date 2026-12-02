@@ -30,11 +30,11 @@
 #include <set>
 #include <vector>
 
-namespace
-{
+namespace {
 
 struct Buffer {
-  explicit Buffer(size_t n) : bytes(n)
+  explicit Buffer(size_t n)
+      : bytes(n)
   {
     if (posix_memalign(&raw, 64, n) != 0) {
       raw = nullptr;
@@ -44,15 +44,13 @@ struct Buffer {
     memset(raw, 0, n);
   }
 
-  ~Buffer()
-  {
-    free(raw);
-  }
+  ~Buffer() { free(raw); }
 
   Buffer(const Buffer&) = delete;
   Buffer& operator=(const Buffer&) = delete;
 
-  char* data()
+  char*
+  data()
   {
     return static_cast<char*>(raw);
   }
@@ -62,8 +60,8 @@ struct Buffer {
 };
 
 void
-Fill(std::vector<std::unique_ptr<Buffer>>& chunks, int data_count,
-     int chunk_size, uint32_t seed)
+Fill(std::vector<std::unique_ptr<Buffer>>& chunks, int data_count, int chunk_size,
+     uint32_t seed)
 {
   uint32_t x = seed;
 
@@ -90,8 +88,7 @@ Ptrs(std::vector<std::unique_ptr<Buffer>>& chunks)
 }
 
 std::vector<char>
-Pack(const char* chunk, const std::vector<eos::fst::ClayCode::Range>& ranges,
-     int sc)
+Pack(const char* chunk, const std::vector<eos::fst::ClayCode::Range>& ranges, int sc)
 {
   std::vector<char> packed;
 
@@ -146,8 +143,7 @@ RoundTrip(eos::fst::ClayCode::Profile profile, int chunk_size)
   // Every single-stripe loss, full decode and bandwidth-reduced repair.
   for (int lost = 0; lost < n; ++lost) {
     memcpy(chunks[static_cast<size_t>(lost)]->data(),
-           original[static_cast<size_t>(lost)]->data(),
-           static_cast<size_t>(chunk_size));
+           original[static_cast<size_t>(lost)]->data(), static_cast<size_t>(chunk_size));
     memset(chunks[static_cast<size_t>(lost)]->data(), 0x5a,
            static_cast<size_t>(chunk_size));
     std::set<int> erased;
@@ -157,7 +153,8 @@ RoundTrip(eos::fst::ClayCode::Profile profile, int chunk_size)
     EXPECT_EQ(memcmp(chunks[static_cast<size_t>(lost)]->data(),
                      original[static_cast<size_t>(lost)]->data(),
                      static_cast<size_t>(chunk_size)),
-              0) << "decode lost=" << lost;
+              0)
+        << "decode lost=" << lost;
 
     const int repair_bytes = code.RepairBytes(chunk_size);
     ASSERT_EQ(repair_bytes, chunk_size / code.CouplingFactor());
@@ -176,8 +173,8 @@ RoundTrip(eos::fst::ClayCode::Profile profile, int chunk_size)
 
     for (int helper : helpers) {
       EXPECT_NE(helper, lost);
-      packed.push_back(Pack(original[static_cast<size_t>(helper)]->data(),
-                            ranges, chunk_size / code.SubChunkCount()));
+      packed.push_back(Pack(original[static_cast<size_t>(helper)]->data(), ranges,
+                            chunk_size / code.SubChunkCount()));
       ASSERT_EQ(static_cast<int>(packed.back().size()), repair_bytes);
     }
 
@@ -186,17 +183,17 @@ RoundTrip(eos::fst::ClayCode::Profile profile, int chunk_size)
     }
 
     Buffer recovered(static_cast<size_t>(chunk_size));
-    ASSERT_EQ(code.Repair(lost, helpers, packed_ptrs.data(), recovered.data(),
-                          chunk_size),
-              0) << "repair lost=" << lost;
+    ASSERT_EQ(
+        code.Repair(lost, helpers, packed_ptrs.data(), recovered.data(), chunk_size), 0)
+        << "repair lost=" << lost;
     EXPECT_EQ(memcmp(recovered.data(), original[static_cast<size_t>(lost)]->data(),
                      static_cast<size_t>(chunk_size)),
-              0) << "repair lost=" << lost;
+              0)
+        << "repair lost=" << lost;
 
     for (int i = 0; i < n; ++i) {
       memcpy(chunks[static_cast<size_t>(i)]->data(),
-             original[static_cast<size_t>(i)]->data(),
-             static_cast<size_t>(chunk_size));
+             original[static_cast<size_t>(i)]->data(), static_cast<size_t>(chunk_size));
     }
   }
 
@@ -210,11 +207,13 @@ RoundTrip(eos::fst::ClayCode::Profile profile, int chunk_size)
            static_cast<size_t>(chunk_size));
     ptrs = Ptrs(chunks);
     ASSERT_EQ(code.Decode(erased, ptrs.data(), chunk_size), 0);
-    EXPECT_EQ(memcmp(chunks[0]->data(), original[0]->data(),
-                     static_cast<size_t>(chunk_size)), 0);
+    EXPECT_EQ(
+        memcmp(chunks[0]->data(), original[0]->data(), static_cast<size_t>(chunk_size)),
+        0);
     EXPECT_EQ(memcmp(chunks[static_cast<size_t>(n - 1)]->data(),
                      original[static_cast<size_t>(n - 1)]->data(),
-                     static_cast<size_t>(chunk_size)), 0);
+                     static_cast<size_t>(chunk_size)),
+              0);
   }
 
   {
@@ -222,8 +221,7 @@ RoundTrip(eos::fst::ClayCode::Profile profile, int chunk_size)
 
     for (int i = 0; i < m + 1; ++i) {
       erased.insert(i);
-      memset(chunks[static_cast<size_t>(i)]->data(), 0,
-             static_cast<size_t>(chunk_size));
+      memset(chunks[static_cast<size_t>(i)]->data(), 0, static_cast<size_t>(chunk_size));
     }
 
     ptrs = Ptrs(chunks);
@@ -231,7 +229,7 @@ RoundTrip(eos::fst::ClayCode::Profile profile, int chunk_size)
   }
 }
 
-}  // namespace
+} // namespace
 
 TEST(ClayCode, Profiles)
 {

@@ -16,15 +16,15 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.*
  ************************************************************************/
 
-#include <XrdCl/XrdClFile.hh>
-#include <XrdOuc/XrdOucEnv.hh>
-#include <XrdOuc/XrdOucString.hh>
 #include "common/StringSplit.hh"
 #include "fst/checksum/ChecksumPlugins.hh"
+#include "fst/layout/ClayLayout.hh"
 #include "fst/layout/HeaderCRC.hh"
 #include "fst/layout/RaidDpLayout.hh"
 #include "fst/layout/ReedSLayout.hh"
-#include "fst/layout/ClayLayout.hh"
+#include <XrdCl/XrdClFile.hh>
+#include <XrdOuc/XrdOucEnv.hh>
+#include <XrdOuc/XrdOucString.hh>
 #include <stdexcept>
 #include <string>
 
@@ -121,8 +121,7 @@ isValidStripeCombination(const std::vector<std::string>& stripes,
               eos::common::LayoutId::kClay15)) {
     try {
       redundancyObj = new eos::fst::ClayLayout(
-        nullptr, layout, nullptr, nullptr, stripes.front().c_str(), nullptr, 0,
-        false);
+          nullptr, layout, nullptr, nullptr, stripes.front().c_str(), nullptr, 0, false);
     } catch (const std::runtime_error& e) {
       redundancyObj = nullptr;
     }
@@ -265,9 +264,9 @@ main(int argc, char* argv[])
 
     if ((layout_type == eos::common::LayoutId::kClay10) ||
         (layout_type == eos::common::LayoutId::kClay15)) {
-      redundancyObj = new eos::fst::ClayLayout(
-        nullptr, layout, nullptr, nullptr, stripeUrls.front().c_str(), nullptr,
-        0, false);
+      redundancyObj =
+          new eos::fst::ClayLayout(nullptr, layout, nullptr, nullptr,
+                                   stripeUrls.front().c_str(), nullptr, 0, false);
     } else {
       redundancyObj = new eos::fst::ReedSLayout(nullptr, layout, nullptr, nullptr,
                                                 stripeUrls.front().c_str(), 0, false);

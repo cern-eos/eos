@@ -472,9 +472,8 @@ proc_fs_config(std::string& identifier, std::string& key, std::string& value,
             (key == eos::common::SCAN_NS_RATE_NAME) ||
             (key == eos::common::SCAN_ALTXS_INTERVAL_NAME) ||
             (key == eos::common::ALTXS_SYNC) ||
-            (key == eos::common::ALTXS_SYNC_INTERVAL) ||
-            (key == "headroom") || (key == "graceperiod") ||
-            (key == "drainperiod")) {
+            (key == eos::common::ALTXS_SYNC_INTERVAL) || (key == "headroom") ||
+            (key == "graceperiod") || (key == "drainperiod")) {
           eos::common::FileSystemUpdateBatch batch;
           batch.setLongLongDurable(
               key, eos::common::StringConversion::GetSizeFromString(value.c_str()));

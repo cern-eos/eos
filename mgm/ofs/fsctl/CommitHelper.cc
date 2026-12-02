@@ -518,8 +518,7 @@ bool CommitHelper::check_altchecksums_commit_params(CommitHelper::cgi_t& cgi)
 bool
 CommitHelper::check_csize_commit_params(CommitHelper::cgi_t& cgi)
 {
-  return (cgi["commit_csize"] == "1") && cgi["csize"].length() &&
-         cgi["fid"].length();
+  return (cgi["commit_csize"] == "1") && cgi["csize"].length() && cgi["fid"].length();
 }
 
 //------------------------------------------------------------------------------

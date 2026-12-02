@@ -1009,8 +1009,7 @@ bool ScanDir::CheckRainFile(eos::fst::FileIo* io,
 // Queue compression or decompression from the layout bit stored on this FST.
 //------------------------------------------------------------------------------
 void
-ScanDir::MaybeConvertCompressed(const std::string& fpath,
-                                eos::common::FmdHelper* fmd)
+ScanDir::MaybeConvertCompressed(const std::string& fpath, eos::common::FmdHelper* fmd)
 {
   using eos::common::LayoutId;
 
@@ -1180,8 +1179,7 @@ ScanDir::DoRescan(std::chrono::seconds last_scan, bool rain_ts) const
 //------------------------------------------------------------------------------
 void
 PublishCompressionPotential(eos::fst::FileIo* io, eos::common::FmdHelper* fmd,
-                            unsigned potential,
-                            eos::common::FileSystem::fsid_t fsid)
+                            unsigned potential, eos::common::FileSystem::fsid_t fsid)
 {
   if (!fmd->GetLocations().empty() && !IsCandidateFS(*fmd, fsid)) {
     return;
@@ -1313,8 +1311,8 @@ ScanDir::ScanFile(eos::fst::FileIo* io, const std::string& fpath,
   bool measured_potential = false;
   unsigned potential = 0;
 
-  if (!ScanFileLoadAware(io, fmd, scan_size, scan_xs_hex, filexs_err,
-                         blockxs_err, measured_potential, potential)) {
+  if (!ScanFileLoadAware(io, fmd, scan_size, scan_xs_hex, filexs_err, blockxs_err,
+                         measured_potential, potential)) {
     return false;
   }
 
@@ -1381,8 +1379,7 @@ ScanDir::ScanFile(eos::fst::FileIo* io, const std::string& fpath,
     }
   }
 
-  if (measured_potential && fmd &&
-      !eos::common::LayoutId::IsRain(fmd->mProtoFmd.lid())) {
+  if (measured_potential && fmd && !eos::common::LayoutId::IsRain(fmd->mProtoFmd.lid())) {
     PublishCompressionPotential(io, fmd, potential, mFsId);
   }
 
@@ -1394,8 +1391,8 @@ ScanDir::ScanFile(eos::fst::FileIo* io, const std::string& fpath,
 bool
 ScanDir::ScanFileLoadAware(eos::fst::FileIo* io, eos::common::FmdHelper* fmd,
                            unsigned long long& scan_size, std::string& scan_xs_hex,
-                           bool& filexs_err, bool& blockxs_err,
-                           bool& measured_potential, unsigned& potential)
+                           bool& filexs_err, bool& blockxs_err, bool& measured_potential,
+                           unsigned& potential)
 {
   measured_potential = false;
   potential = 0;
@@ -1443,8 +1440,7 @@ ScanDir::ScanFileLoadAware(eos::fst::FileIo* io, eos::common::FmdHelper* fmd,
 
   std::string logical_size;
   const bool already_compressed =
-    (io->attrGet("user.eos.logicalsize", logical_size) == 0) &&
-    !logical_size.empty();
+      (io->attrGet("user.eos.logicalsize", logical_size) == 0) && !logical_size.empty();
   std::uint64_t counts[256] = {};
   std::uint64_t total = 0;
   int64_t nread = 0;

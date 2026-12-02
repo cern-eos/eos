@@ -22,14 +22,14 @@
  ************************************************************************/
 
 #include "fst/layout/LayoutPlugin.hh"
-#include "fst/XrdFstOfsFile.hh"
 #include "common/FileSystem.hh"
+#include "fst/XrdFstOfsFile.hh"
+#include "fst/layout/CacheLayout.hh"
+#include "fst/layout/ClayLayout.hh"
 #include "fst/layout/PlainLayout.hh"
-#include "fst/layout/ReplicaParLayout.hh"
 #include "fst/layout/RaidDpLayout.hh"
 #include "fst/layout/ReedSLayout.hh"
-#include "fst/layout/ClayLayout.hh"
-#include "fst/layout/CacheLayout.hh"
+#include "fst/layout/ReplicaParLayout.hh"
 
 EOSFSTNAMESPACE_BEGIN
 

@@ -45,15 +45,14 @@
 
 EOSCOMMONNAMESPACE_BEGIN
 
-class JwtTok : public Token
-{
+class JwtTok : public Token {
 public:
   JwtTok() = default;
   ~JwtTok() override = default;
 
   std::string Write(const std::string& key) override;
-  int Read(const std::string& input, const std::string& key,
-           uint64_t generation, bool ignoreerror) override;
+  int Read(const std::string& input, const std::string& key, uint64_t generation,
+           bool ignoreerror) override;
 
   int Reset() override;
   int Serialize() override;

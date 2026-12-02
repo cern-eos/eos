@@ -138,5 +138,5 @@ XrdMgmOfs::ErrorLogListenerThread(ThreadAssistant& assistant) noexcept
   }
 
   // Deliberately leaked, see above
-  (void) logger.release();
+  (void)logger.release();
 }

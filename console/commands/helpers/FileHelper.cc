@@ -255,12 +255,10 @@ struct FileOptions {
         ->check(eos::console::NonEmptyArgument);
     convert->add_option("checksum", checksum)->check(eos::console::NonEmptyArgument);
     convert->add_flag("--rewrite", rewrite, "Rewrite all replicas");
-    auto* compressFlag = convert->add_flag(
-                           "--compress", compress,
-                           "Mark the file for at-rest ZSTD compression");
-    auto* uncompressFlag = convert->add_flag(
-                             "--uncompress", uncompress,
-                             "Rewrite the file back to plain bytes");
+    auto* compressFlag = convert->add_flag("--compress", compress,
+                                           "Mark the file for at-rest ZSTD compression");
+    auto* uncompressFlag = convert->add_flag("--uncompress", uncompress,
+                                             "Rewrite the file back to plain bytes");
     compressFlag->excludes(uncompressFlag);
     uncompressFlag->excludes(compressFlag);
     auto* verify = Add("verify", "Verify a file against its disk replicas");

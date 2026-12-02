@@ -26,38 +26,38 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.*
  ************************************************************************/
 
-#include "common/table_formatter/TableFormatterBase.hh"
+#include "mgm/iostat/Iostat.hh"
 #include "common/Constants.hh"
-#include "common/Report.hh"
-#include "common/Path.hh"
 #include "common/JeMallocHandler.hh"
 #include "common/Logging.hh"
-#include "common/Timing.hh"
+#include "common/Path.hh"
+#include "common/Report.hh"
 #include "common/StringTokenizer.hh"
 #include "common/StringUtils.hh"
-#include "mgm/iostat/Iostat.hh"
-#include "mgm/ofs/XrdMgmOfs.hh"
+#include "common/Timing.hh"
+#include "common/table_formatter/TableFormatterBase.hh"
 #include "mgm/imaster/IMaster.hh"
+#include "mgm/ofs/XrdMgmOfs.hh"
 #include "mq/MessagingRealm.hh"
+#include "mq/QdbListener.hh"
+#include "namespace/MDException.hh"
+#include "namespace/Prefetcher.hh"
+#include "namespace/interface/IFileMD.hh"
 #include "namespace/interface/IView.hh"
 #include "namespace/ns_quarkdb/QdbContactDetails.hh"
 #include "namespace/ns_quarkdb/flusher/MetadataFlusher.hh"
 #include "namespace/ns_quarkdb/qclient/include/qclient/ResponseParsing.hh"
-#include "namespace/MDException.hh"
-#include "namespace/Prefetcher.hh"
-#include "namespace/interface/IFileMD.hh"
-#include "mq/QdbListener.hh"
-#include <XrdNet/XrdNetUtils.hh>
 #include <XrdNet/XrdNetAddr.hh>
+#include <XrdNet/XrdNetUtils.hh>
+#include <algorithm>
 #include <curl/curl.h>
-#include <zstd.h>
+#include <errno.h>
 #include <fcntl.h>
+#include <limits>
+#include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include <errno.h>
-#include <string.h>
-#include <algorithm>
-#include <limits>
+#include <zstd.h>
 
 EOSMGMNAMESPACE_BEGIN
 
@@ -1155,10 +1155,10 @@ Iostat::AccountFileBytes(const eos::common::Report& report) noexcept
                      report.fid, e.getErrno(), e.getMessage().str().c_str());
   } catch (const std::exception& e) {
     eos_static_err("msg=\"failed to account file traffic\" fxid=%08llx "
-                   "emsg=\"%s\"", report.fid, e.what());
+                   "emsg=\"%s\"",
+                   report.fid, e.what());
   } catch (...) {
-    eos_static_err("msg=\"failed to account file traffic\" fxid=%08llx",
-                   report.fid);
+    eos_static_err("msg=\"failed to account file traffic\" fxid=%08llx", report.fid);
   }
 }
 

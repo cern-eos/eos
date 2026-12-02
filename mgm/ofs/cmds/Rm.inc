@@ -270,8 +270,7 @@ XrdMgmOfs::_rem(const char* path,
     XrdOucString sPath = path;
 
     if (gOFS->mRecycler->IsEnabled() && (no_recycling == false) &&
-        (gOFS->mRecycler->IsEnforced() ||
-         attrmap.count(Recycle::gRecyclingAttribute)) &&
+        (gOFS->mRecycler->IsEnforced() || attrmap.count(Recycle::gRecyclingAttribute)) &&
         (!sPath.beginswith(Recycle::gRecyclingPrefix.c_str()))) {
       // -----------------------------------------------------------------------
       // this is two-step deletion via a recyle bin

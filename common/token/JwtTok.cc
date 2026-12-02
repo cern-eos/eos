@@ -70,8 +70,8 @@ ObjectString(const picojson::object& obj, const char* key)
 bool
 ExpiredError(const std::error_code& ec)
 {
-  return ec == jwt::error::make_error_code(
-           jwt::error::token_verification_error::token_expired);
+  return ec ==
+         jwt::error::make_error_code(jwt::error::token_verification_error::token_expired);
 }
 
 } // namespace
@@ -124,7 +124,7 @@ JwtTok::IsEosJwt(std::string_view authz)
   try {
     const std::string header_b64(token.substr(0, first));
     const std::string header = jwt::base::decode<jwt::alphabet::base64url>(
-                                 jwt::base::pad<jwt::alphabet::base64url>(header_b64));
+        jwt::base::pad<jwt::alphabet::base64url>(header_b64));
     return header.find(std::string("\"") + kType + "\"") != std::string::npos;
   } catch (...) {
     return false;
@@ -145,8 +145,8 @@ JwtTok::Write(const std::string& key)
 }
 
 int
-JwtTok::Read(const std::string& input, const std::string& key,
-             uint64_t generation, bool ignoreerror)
+JwtTok::Read(const std::string& input, const std::string& key, uint64_t generation,
+             bool ignoreerror)
 {
   const std::string compact(Compact(input));
   Reset();
@@ -216,21 +216,22 @@ JwtTok::Sign(const std::string& key)
       origins.push_back(picojson::value(entry));
     }
 
-    auto builder = jwt::create()
-                   .set_type(kType)
-                   .set_issuer(kIssuer)
-                   .set_id(mVoucher)
-                   .set_expires_at(std::chrono::system_clock::from_time_t(mExpires))
-                   .set_payload_claim("eos.ver", picojson::value(std::string(kVersion)))
-                   .set_payload_claim("eos.path", picojson::value(mPath))
-                   .set_payload_claim("eos.tree", picojson::value(mTree))
-                   .set_payload_claim("eos.perm", picojson::value(mPermission))
-                   .set_payload_claim("eos.owner", picojson::value(mOwner))
-                   .set_payload_claim("eos.group", picojson::value(mGroup))
-                   .set_payload_claim("eos.gen",
-                                      picojson::value(static_cast<int64_t>(mGeneration)))
-                   .set_payload_claim("eos.requester", picojson::value(mRequester))
-                   .set_payload_claim("eos.origin", picojson::value(std::move(origins)));
+    auto builder =
+        jwt::create()
+            .set_type(kType)
+            .set_issuer(kIssuer)
+            .set_id(mVoucher)
+            .set_expires_at(std::chrono::system_clock::from_time_t(mExpires))
+            .set_payload_claim("eos.ver", picojson::value(std::string(kVersion)))
+            .set_payload_claim("eos.path", picojson::value(mPath))
+            .set_payload_claim("eos.tree", picojson::value(mTree))
+            .set_payload_claim("eos.perm", picojson::value(mPermission))
+            .set_payload_claim("eos.owner", picojson::value(mOwner))
+            .set_payload_claim("eos.group", picojson::value(mGroup))
+            .set_payload_claim("eos.gen",
+                               picojson::value(static_cast<int64_t>(mGeneration)))
+            .set_payload_claim("eos.requester", picojson::value(mRequester))
+            .set_payload_claim("eos.origin", picojson::value(std::move(origins)));
     mWire = builder.sign(jwt::algorithm::hs256{key});
     return mWire.empty() ? -EIO : 0;
   } catch (const std::exception& e) {
@@ -248,9 +249,7 @@ JwtTok::Verify(const std::string& key)
   try {
     const auto decoded = jwt::decode(mWire);
     std::error_code ec;
-    jwt::verify()
-    .allow_algorithm(jwt::algorithm::hs256{key})
-    .verify(decoded, ec);
+    jwt::verify().allow_algorithm(jwt::algorithm::hs256{key}).verify(decoded, ec);
 
     // Expiry is enforced by Read. A past exp still means the signature held,
     // which ignoreerror needs in order to inspect an expired token.
@@ -258,9 +257,8 @@ JwtTok::Verify(const std::string& key)
       return -EPERM;
     }
 
-    if (!decoded.has_type() || decoded.get_type() != kType ||
-        !decoded.has_issuer() || decoded.get_issuer() != kIssuer ||
-        !decoded.has_payload_claim("eos.ver") ||
+    if (!decoded.has_type() || decoded.get_type() != kType || !decoded.has_issuer() ||
+        decoded.get_issuer() != kIssuer || !decoded.has_payload_claim("eos.ver") ||
         decoded.get_payload_claim("eos.ver").as_string() != kVersion) {
       return -EINVAL;
     }
@@ -279,9 +277,8 @@ JwtTok::Load(const std::string& compact)
   try {
     const auto decoded = jwt::decode(compact);
 
-    if (!decoded.has_type() || decoded.get_type() != kType ||
-        !decoded.has_issuer() || decoded.get_issuer() != kIssuer ||
-        !decoded.has_payload_claim("eos.ver") ||
+    if (!decoded.has_type() || decoded.get_type() != kType || !decoded.has_issuer() ||
+        decoded.get_issuer() != kIssuer || !decoded.has_payload_claim("eos.ver") ||
         decoded.get_payload_claim("eos.ver").as_string() != kVersion) {
       return -EINVAL;
     }
@@ -337,9 +334,8 @@ JwtTok::Load(const std::string& compact)
         }
 
         const auto& obj = value.get<picojson::object>();
-        mOrigins.push_back(Origin{ObjectString(obj, "host"),
-                                   ObjectString(obj, "name"),
-                                   ObjectString(obj, "prot")});
+        mOrigins.push_back(Origin{ObjectString(obj, "host"), ObjectString(obj, "name"),
+                                  ObjectString(obj, "prot")});
       }
     }
   } catch (const std::exception& e) {

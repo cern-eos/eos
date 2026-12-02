@@ -31,15 +31,12 @@ EOSFSTNAMESPACE_BEGIN
 //! Clay layout. clay10 is 10+2 and clay15 is 15+3. Stripe geometry matches
 //! Reed-Solomon. A single missing stripe is rebuilt from half of each helper.
 //------------------------------------------------------------------------------
-class ClayLayout : public RainMetaLayout
-{
+class ClayLayout : public RainMetaLayout {
 public:
-  ClayLayout(XrdFstOfsFile* file, unsigned long lid,
-             const XrdSecEntity* client, XrdOucErrInfo* outError,
-             const char* path, eos::fst::FmdHandler* fmdHandler,
-             uint16_t timeout = 0, bool storeRecovery = false,
-             off_t targetSize = 0, std::string bookingOpaque = "oss.size",
-             bool computeStripeChecksum = false);
+  ClayLayout(XrdFstOfsFile* file, unsigned long lid, const XrdSecEntity* client,
+             XrdOucErrInfo* outError, const char* path, eos::fst::FmdHandler* fmdHandler,
+             uint16_t timeout = 0, bool storeRecovery = false, off_t targetSize = 0,
+             std::string bookingOpaque = "oss.size", bool computeStripeChecksum = false);
 
   virtual ~ClayLayout() = default;
 
@@ -64,9 +61,8 @@ private:
   bool RepairOneStripe(eos::fst::RainGroup& blocks, unsigned int lost,
                        uint64_t offset_local, uint64_t offset_group,
                        XrdCl::ChunkList& grp_errs);
-  bool DecodeGroup(std::shared_ptr<eos::fst::RainGroup>& grp,
-                   uint64_t offset_local, uint64_t offset_group,
-                   XrdCl::ChunkList& grp_errs);
+  bool DecodeGroup(std::shared_ptr<eos::fst::RainGroup>& grp, uint64_t offset_local,
+                   uint64_t offset_group, XrdCl::ChunkList& grp_errs);
   void PublishRecovered(eos::fst::RainGroup& blocks, unsigned int stripe_id,
                         uint64_t offset_group, XrdCl::ChunkList& grp_errs);
   bool StoreRecovered(eos::fst::RainGroup& blocks, unsigned int stripe_id,

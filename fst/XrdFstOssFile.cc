@@ -21,18 +21,18 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.*
  ************************************************************************/
 
-#include "fst/XrdFstOss.hh"
 #include "fst/XrdFstOssFile.hh"
-#include "fst/checksum/ChecksumPlugins.hh"
-#include "fst/compress/BlockCompress.hh"
 #include "common/BufferManager.hh"
 #include "common/LayoutId.hh"
-#include <sys/types.h>
-#include <sys/stat.h>
-#include <fcntl.h>
+#include "fst/XrdFstOss.hh"
+#include "fst/checksum/ChecksumPlugins.hh"
+#include "fst/compress/BlockCompress.hh"
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <sys/types.h>
 #include <vector>
 
 namespace
@@ -114,7 +114,7 @@ XrdFstOssFile::Open(const char* path, int flags, mode_t mode, XrdOucEnv& env)
   // add support for IO flags like synchronous or direct IO
   if (eos::common::LayoutId::HasCompression(lid)) {
     mBlockSize = eos::fst::compress::EffectiveCompressionBlockSize(
-                   eos::common::LayoutId::GetBlocksize(lid));
+        eos::common::LayoutId::GetBlocksize(lid));
     mCompress = true;
   }
 
@@ -647,8 +647,7 @@ XrdFstOssFile::Ftruncate(unsigned long long flen)
   }
 
   if (mConverted) {
-    const std::uint64_t blocks = (flen == 0) ? 0
-                                 : ((flen - 1) / mBlockSize) + 1;
+    const std::uint64_t blocks = (flen == 0) ? 0 : ((flen - 1) / mBlockSize) + 1;
     const off_t physical = static_cast<off_t>(blocks * mBlockSize);
 
     if (ftruncate(fd, physical)) {
@@ -809,8 +808,7 @@ XrdFstOssFile::LoadPlainBlock(std::uint64_t block, char* plain, size_t expect)
     return -errno;
   }
 
-  eos::fst::compress::DecodeSlot(slot.data(), static_cast<size_t>(nread),
-                                 expect, plain);
+  eos::fst::compress::DecodeSlot(slot.data(), static_cast<size_t>(nread), expect, plain);
   return 0;
 }
 
@@ -818,12 +816,11 @@ XrdFstOssFile::LoadPlainBlock(std::uint64_t block, char* plain, size_t expect)
 // Store one logical block and punch the unused tail of its slot.
 //------------------------------------------------------------------------------
 int
-XrdFstOssFile::StorePlainBlock(std::uint64_t block, const char* plain,
-                               size_t plain_len)
+XrdFstOssFile::StorePlainBlock(std::uint64_t block, const char* plain, size_t plain_len)
 {
   std::vector<char> slot(mBlockSize);
-  const size_t used = eos::fst::compress::EncodeSlot(plain, plain_len,
-                                                     mBlockSize, slot.data());
+  const size_t used =
+      eos::fst::compress::EncodeSlot(plain, plain_len, mBlockSize, slot.data());
 
   if (used == 0) {
     return -EIO;
@@ -831,7 +828,7 @@ XrdFstOssFile::StorePlainBlock(std::uint64_t block, const char* plain,
 
   const off_t slot_off = static_cast<off_t>(block * mBlockSize);
   const off_t slot_end = slot_off + static_cast<off_t>(mBlockSize);
-  struct stat statinfo {};
+  struct stat statinfo{};
 
   if ((fstat(fd, &statinfo) == 0) && (statinfo.st_size < slot_end)) {
     if (ftruncate(fd, slot_end)) {
@@ -862,8 +859,8 @@ XrdFstOssFile::ReadCompressed(void* buffer, off_t offset, size_t length)
     return static_cast<ssize_t>(-EBADF);
   }
 
-  if ((offset < 0) ||
-      (static_cast<std::uint64_t>(offset) >= mLogicalSize) || (length == 0)) {
+  if ((offset < 0) || (static_cast<std::uint64_t>(offset) >= mLogicalSize) ||
+      (length == 0)) {
     return 0;
   }
 
@@ -880,8 +877,8 @@ XrdFstOssFile::ReadCompressed(void* buffer, off_t offset, size_t length)
     const std::uint64_t pos = static_cast<std::uint64_t>(offset) + copied;
     const std::uint64_t block = pos / mBlockSize;
     const std::uint64_t block_off = block * mBlockSize;
-    const size_t expect = static_cast<size_t>(
-                            std::min(mBlockSize, mLogicalSize - block_off));
+    const size_t expect =
+        static_cast<size_t>(std::min(mBlockSize, mLogicalSize - block_off));
     std::vector<char> plain(expect);
     const int rc = LoadPlainBlock(block, plain.data(), expect);
 
@@ -929,11 +926,12 @@ XrdFstOssFile::WriteCompressed(const void* buffer, off_t offset, size_t length)
 
   for (std::uint64_t block = first; block <= last; ++block) {
     const std::uint64_t block_off = block * mBlockSize;
-    const size_t old_have = (old_end > block_off)
-                            ? static_cast<size_t>(std::min(mBlockSize, old_end - block_off))
-                            : 0;
-    const size_t new_have = static_cast<size_t>(
-                              std::min(mBlockSize, new_end - block_off));
+    const size_t old_have =
+        (old_end > block_off)
+            ? static_cast<size_t>(std::min(mBlockSize, old_end - block_off))
+            : 0;
+    const size_t new_have =
+        static_cast<size_t>(std::min(mBlockSize, new_end - block_off));
     std::vector<char> plain(new_have, '\0');
 
     if (old_have > 0) {
@@ -944,11 +942,12 @@ XrdFstOssFile::WriteCompressed(const void* buffer, off_t offset, size_t length)
       }
     }
 
-    const std::uint64_t overlap_begin = std::max(static_cast<std::uint64_t>(offset),
-                                         block_off);
+    const std::uint64_t overlap_begin =
+        std::max(static_cast<std::uint64_t>(offset), block_off);
     const std::uint64_t overlap_end = std::min(write_end, block_off + mBlockSize);
     const size_t dst = static_cast<size_t>(overlap_begin - block_off);
-    const size_t src = static_cast<size_t>(overlap_begin - static_cast<std::uint64_t>(offset));
+    const size_t src =
+        static_cast<size_t>(overlap_begin - static_cast<std::uint64_t>(offset));
     const size_t n = static_cast<size_t>(overlap_end - overlap_begin);
     std::memcpy(plain.data() + dst, in + src, n);
 

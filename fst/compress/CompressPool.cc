@@ -27,10 +27,10 @@
 #include "fst/XrdFstOfs.hh"
 #include "fst/compress/BlockCompress.hh"
 #include "fst/utils/IoPriority.hh"
-#include <sys/stat.h>
 #include <algorithm>
 #include <cerrno>
 #include <cstdlib>
+#include <sys/stat.h>
 
 #ifndef __APPLE__
 #include <sys/resource.h>
@@ -71,10 +71,9 @@ RunQuietly()
     eos_static_err("msg=\"cannot set compression worker nice\" errno=%d", errno);
   }
 
-  if (eos::fst::ioprio_set(IOPRIO_WHO_PROCESS,
-                           IOPRIO_PRIO_VALUE(IOPRIO_CLASS_BE, 7)) != 0) {
-    eos_static_err("msg=\"cannot set compression worker io priority\" errno=%d",
-                   errno);
+  if (eos::fst::ioprio_set(IOPRIO_WHO_PROCESS, IOPRIO_PRIO_VALUE(IOPRIO_CLASS_BE, 7)) !=
+      0) {
+    eos_static_err("msg=\"cannot set compression worker io priority\" errno=%d", errno);
   }
 
 #endif
@@ -85,7 +84,7 @@ SourceOpenForWrite(void* opaque)
 {
   const auto* job = static_cast<const CompressPool::Job*>(opaque);
   return gOFS.openedForWriting.isOpen(
-           static_cast<eos::common::FileSystem::fsid_t>(job->fsid), job->fid);
+      static_cast<eos::common::FileSystem::fsid_t>(job->fsid), job->fid);
 }
 
 struct GateArg {
@@ -96,11 +95,12 @@ struct GateArg {
 } // namespace
 
 CompressPool::CompressPool(unsigned workers)
-  : mWorkerLimit(std::min(WorkerCount(workers), kMaxPoolWorkers)),
+    : mWorkerLimit(std::min(WorkerCount(workers), kMaxPoolWorkers))
+    ,
     // Start with the configured worker count; allow growth up to the hard cap
     // when space.compressworkers rises. Jobs are still gated by mWorkerLimit.
-    mPool(std::max(1u, mWorkerLimit ? mWorkerLimit : 1u), kMaxPoolWorkers, 1, 1,
-          1, "compress")
+    mPool(std::max(1u, mWorkerLimit ? mWorkerLimit : 1u), kMaxPoolWorkers, 1, 1, 1,
+          "compress")
 {
   if (mWorkerLimit) {
     eos_static_notice("msg=\"started compression thread pool\" n=%u max=%u "
@@ -109,10 +109,7 @@ CompressPool::CompressPool(unsigned workers)
   }
 }
 
-CompressPool::~CompressPool()
-{
-  Stop();
-}
+CompressPool::~CompressPool() { Stop(); }
 
 void
 CompressPool::Stop()
@@ -140,7 +137,7 @@ CompressPool::Enqueue(Job job)
   }
 
   if (job.device == 0) {
-    struct stat st {};
+    struct stat st{};
 
     if (::stat(job.path.c_str(), &st) == 0) {
       job.device = static_cast<std::uint64_t>(st.st_dev);
@@ -243,9 +240,8 @@ CompressPool::Schedule()
   }
 
   for (auto& job : batch) {
-    mPool.PushTask<void>([this, job = std::move(job)]() mutable {
-      ProcessJob(std::move(job));
-    });
+    mPool.PushTask<void>(
+        [this, job = std::move(job)]() mutable { ProcessJob(std::move(job)); });
   }
 }
 
@@ -306,9 +302,7 @@ CompressPool::NoteOpenBegin(unsigned long fsid, std::uint64_t fid)
 
   std::unique_lock<std::mutex> lock(mGateMutex);
   const FileKey key{fsid, fid};
-  mGateCv.wait(lock, [this, &key]() {
-    return mCommitting.count(key) == 0;
-  });
+  mGateCv.wait(lock, [this, &key]() { return mCommitting.count(key) == 0; });
   mArriving[key] += 1;
 }
 
@@ -390,13 +384,12 @@ CompressPool::WaitIdleAndLock(const Job& job)
       return false;
     }
 
-    const bool idle = (Arriving(key) == 0) &&
-                      !gOFS.openedForReading.isOpen(
-                        static_cast<eos::common::FileSystem::fsid_t>(job.fsid),
-                        job.fid) &&
-                      !gOFS.openedForWriting.isOpen(
-                        static_cast<eos::common::FileSystem::fsid_t>(job.fsid),
-                        job.fid);
+    const bool idle =
+        (Arriving(key) == 0) &&
+        !gOFS.openedForReading.isOpen(
+            static_cast<eos::common::FileSystem::fsid_t>(job.fsid), job.fid) &&
+        !gOFS.openedForWriting.isOpen(
+            static_cast<eos::common::FileSystem::fsid_t>(job.fsid), job.fid);
 
     if (idle) {
       return true;
@@ -414,8 +407,7 @@ CompressPool::WaitIdleAndLock(const Job& job)
 }
 
 void
-CompressPool::SetFsConfig(unsigned long fsid, const std::string& key,
-                          long long value)
+CompressPool::SetFsConfig(unsigned long fsid, const std::string& key, long long value)
 {
   if (value < 0) {
     return;
@@ -446,12 +438,12 @@ CompressPool::SetFsConfig(unsigned long fsid, const std::string& key,
       }
 
       reschedule = true;
-      eos_static_notice("msg=\"compression worker cap\" fsid=%lu limit=%u",
-                        fsid, mWorkerLimit);
+      eos_static_notice("msg=\"compression worker cap\" fsid=%lu limit=%u", fsid,
+                        mWorkerLimit);
     } else if (key == eos::common::COMPRESS_RATE_NAME) {
       mRateByFsid[fsid] = static_cast<unsigned>(value);
-      eos_static_notice("msg=\"compression output rate\" fsid=%lu mb_s=%u",
-                        fsid, mRateByFsid[fsid]);
+      eos_static_notice("msg=\"compression output rate\" fsid=%lu mb_s=%u", fsid,
+                        mRateByFsid[fsid]);
     } else {
       return;
     }
@@ -485,14 +477,13 @@ CompressPool::Convert(Job& job)
   }
 
   GateArg gate_arg{this, &job};
-  const RenameExclusion exclusion{&CompressPool::AcquireGate,
-                                  &CompressPool::ReleaseGate, &gate_arg};
+  const RenameExclusion exclusion{&CompressPool::AcquireGate, &CompressPool::ReleaseGate,
+                                  &gate_arg};
 
   if (!job.compress) {
     if (IsConverted(job.path)) {
-      const int rc = ConvertToUncompressed(job.path, job.block_size, job.publish,
-                                           nullptr, nullptr, &exclusion,
-                                           job.rate_mbs);
+      const int rc = ConvertToUncompressed(job.path, job.block_size, job.publish, nullptr,
+                                           nullptr, &exclusion, job.rate_mbs);
 
       if (rc == -EAGAIN) {
         eos_static_info("msg=\"discard decompression of modified file\" "
@@ -529,9 +520,8 @@ CompressPool::Convert(Job& job)
 
   if (!IsConverted(job.path)) {
     std::uint64_t csize = 0;
-    const int rc = ConvertToCompressed(job.path, job.block_size, &csize,
-                                       nullptr, nullptr, &exclusion,
-                                       job.rate_mbs);
+    const int rc = ConvertToCompressed(job.path, job.block_size, &csize, nullptr, nullptr,
+                                       &exclusion, job.rate_mbs);
 
     if (rc == -EAGAIN) {
       eos_static_info("msg=\"discard compression of modified file\" "

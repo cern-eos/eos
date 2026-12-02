@@ -281,29 +281,35 @@ TEST_F(VariousTests, BasicSanity)
   ASSERT_EQ(file1->getTotalRbc(), 2u);
   ASSERT_EQ(file1->getTotalUBytes(), 250u);
   ASSERT_EQ(file1->getTotalUbc(), 1u);
-  ASSERT_EQ(eos::Printing::printMultiline(static_cast<eos::QuarkFileMD*>
-                                          (file1.get())->getProto()),
-            SSTR("ID: 1\n"
-                 "Name: my-file.txt\n"
-                 "Link name: \n"
-                 "Container ID: 2\n"
-                 "uid: 333, gid: 999\n"
-                 "Size: 555\n"
-                 "total-rbytes: 1005\n"
-                 "total-rbc: 2\n"
-                 "total-ubytes: 250\n"
-                 "total-ubc: 1\n"
-                 "Modify: " << Printing::timespecToFileinfo(mtime) << "\n"
-                 "Change: " << Printing::timespecToFileinfo(ctime) << "\n"
-                 "Access: " << Printing::timespecToFileinfo(atime) << "\n"
-                 "Flags: 0777\n"
-                 "Checksum type: md5, checksum bytes: 12235599aadd00550000000000000000\n"
-                 "Expected number of replicas / stripes: 2\n"
-                 "Etag: \"12235599aadd00550000000000000000\"\n"
-                 "Locations: [1, 7]\n"
-                 "Unlinked locations: []\n"
-                 "Extended attributes (0):\n")
-           );
+  ASSERT_EQ(
+      eos::Printing::printMultiline(
+          static_cast<eos::QuarkFileMD*>(file1.get())->getProto()),
+      SSTR("ID: 1\n"
+           "Name: my-file.txt\n"
+           "Link name: \n"
+           "Container ID: 2\n"
+           "uid: 333, gid: 999\n"
+           "Size: 555\n"
+           "total-rbytes: 1005\n"
+           "total-rbc: 2\n"
+           "total-ubytes: 250\n"
+           "total-ubc: 1\n"
+           "Modify: "
+           << Printing::timespecToFileinfo(mtime)
+           << "\n"
+              "Change: "
+           << Printing::timespecToFileinfo(ctime)
+           << "\n"
+              "Access: "
+           << Printing::timespecToFileinfo(atime)
+           << "\n"
+              "Flags: 0777\n"
+              "Checksum type: md5, checksum bytes: 12235599aadd00550000000000000000\n"
+              "Expected number of replicas / stripes: 2\n"
+              "Etag: \"12235599aadd00550000000000000000\"\n"
+              "Locations: [1, 7]\n"
+              "Unlinked locations: []\n"
+              "Extended attributes (0):\n"));
   containerSvc()->updateStore(root.get());
   containerSvc()->updateStore(cont1.get());
   fileSvc()->updateStore(file1.get());

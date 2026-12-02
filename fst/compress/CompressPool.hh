@@ -41,8 +41,7 @@ namespace eos::fst::compress {
 //! compressworkers value. compressrate limits the bytes each worker writes,
 //! in MB/s. Execution uses eos::common::ThreadPool.
 //------------------------------------------------------------------------------
-class CompressPool
-{
+class CompressPool {
 public:
   struct Job {
     std::string path;
@@ -121,17 +120,19 @@ private:
     unsigned long fsid = 0;
     std::uint64_t fid = 0;
 
-    bool operator==(const FileKey& other) const
+    bool
+    operator==(const FileKey& other) const
     {
       return (fsid == other.fsid) && (fid == other.fid);
     }
   };
 
   struct FileKeyHash {
-    std::size_t operator()(const FileKey& key) const
+    std::size_t
+    operator()(const FileKey& key) const
     {
-      return std::hash<unsigned long> {}(key.fsid) ^
-             (std::hash<std::uint64_t> {}(key.fid) << 1);
+      return std::hash<unsigned long>{}(key.fsid) ^
+             (std::hash<std::uint64_t>{}(key.fid) << 1);
     }
   };
 

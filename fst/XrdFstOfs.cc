@@ -44,7 +44,6 @@
 #include "common/Constants.hh"
 #include "common/CrashHandler.hh"
 #include "common/FileId.hh"
-#include <string>
 #include "common/FileSystem.hh"
 #include "common/PasswordHandler.hh"
 #include "common/Path.hh"
@@ -85,6 +84,7 @@
 #include <sstream>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string>
 #include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -344,21 +344,32 @@ XrdFstOfs::xrdfstofs_graceful_shutdown(int sig)
 //------------------------------------------------------------------------------
 // Constructor
 //------------------------------------------------------------------------------
-XrdFstOfs::XrdFstOfs() :
-  eos::common::LogId(), Storage(nullptr),
-  mHostName(NULL), mHttpd(nullptr),
-  mGeoTag("nogeotag"), mXrdBuffPool(eos::common::KB, 32 * eos::common::MB),
-  mAsyncOpThreadPool(8, 64, 5, 6, 5, "async_op"),
-  mCompressPool(8),
-  mMgmXrdPool(nullptr),
-  mSimOpenDelay(false), mSimOpenDelaySec(120),
-  mSimFmdOpenErr(false), mSimIoReadErr(false),
-  mSimReadDelay(false), mSimReadDelaySec(10),
-  mSimIoWriteErr(false), mSimXsReadErr(false),
-  mSimXsWriteErr(false), mSimXsWriteErrDelay(0ull),
-  mSimErrIoReadOff(0ull), mSimErrIoWriteOff(0ull),
-  mSimDiskWriting(false), mSimCloseErr(false),
-  mSimCloseCommitMgmErr(false), mSimUnresponsive(false)
+XrdFstOfs::XrdFstOfs()
+    : eos::common::LogId()
+    , Storage(nullptr)
+    , mHostName(NULL)
+    , mHttpd(nullptr)
+    , mGeoTag("nogeotag")
+    , mXrdBuffPool(eos::common::KB, 32 * eos::common::MB)
+    , mAsyncOpThreadPool(8, 64, 5, 6, 5, "async_op")
+    , mCompressPool(8)
+    , mMgmXrdPool(nullptr)
+    , mSimOpenDelay(false)
+    , mSimOpenDelaySec(120)
+    , mSimFmdOpenErr(false)
+    , mSimIoReadErr(false)
+    , mSimReadDelay(false)
+    , mSimReadDelaySec(10)
+    , mSimIoWriteErr(false)
+    , mSimXsReadErr(false)
+    , mSimXsWriteErr(false)
+    , mSimXsWriteErrDelay(0ull)
+    , mSimErrIoReadOff(0ull)
+    , mSimErrIoWriteOff(0ull)
+    , mSimDiskWriting(false)
+    , mSimCloseErr(false)
+    , mSimCloseCommitMgmErr(false)
+    , mSimUnresponsive(false)
 {
   Eroute = 0;
   TransferScheduler = 0;
@@ -2370,9 +2381,9 @@ XrdFstOfs::HandleCompress(XrdOucEnv& env, XrdOucErrInfo& err_obj,
     return SFS_ERROR;
   }
 
-  const std::string path = FileId::FidPrefix2FullPath(FileId::Fid2Hex(fid).c_str(),
-                                                       prefix.c_str());
-  struct stat stbuf {};
+  const std::string path =
+      FileId::FidPrefix2FullPath(FileId::Fid2Hex(fid).c_str(), prefix.c_str());
+  struct stat stbuf{};
 
   if (::stat(path.c_str(), &stbuf) != 0) {
     eos_static_err("msg=\"compression kick missed the replica\" path=\"%s\" "
@@ -2393,7 +2404,8 @@ XrdFstOfs::HandleCompress(XrdOucEnv& env, XrdOucErrInfo& err_obj,
 
       if (!mFmdHandler->Commit(fmd.get())) {
         eos_static_err("msg=\"failed to store compression target\" "
-                       "fxid=%08llx fsid=%lu", fid, fsid);
+                       "fxid=%08llx fsid=%lu",
+                       fid, fsid);
       }
     }
   }
@@ -2408,10 +2420,9 @@ XrdFstOfs::HandleCompress(XrdOucEnv& env, XrdOucErrInfo& err_obj,
 
   if (!EnqueueCompression(std::move(job), want)) {
     const eos::fst::compress::ConversionState state =
-      eos::fst::compress::ReadConversionState(path);
-    const bool settled = want
-                         ? (state.converted && (!publish || state.csize_reported))
-                         : (!state.converted && !state.csize_clear_pending);
+        eos::fst::compress::ReadConversionState(path);
+    const bool settled = want ? (state.converted && (!publish || state.csize_reported))
+                              : (!state.converted && !state.csize_clear_pending);
 
     if (!settled) {
       eos_static_err("msg=\"compression queue rejected replica\" path=\"%s\" "
@@ -2649,8 +2660,7 @@ XrdFstOfs::GetKernelRelease()
 // Tell the namespace the compressed size of a converted replica.
 //------------------------------------------------------------------------------
 int
-XrdFstOfs::CommitCompressedSize(unsigned long long fid,
-                                unsigned long long csize)
+XrdFstOfs::CommitCompressedSize(unsigned long long fid, unsigned long long csize)
 {
   XrdOucString request = "/?mgm.pcmd=commit&mgm.commit.csize=1&mgm.fid=";
   request += eos::common::FileId::Fid2Hex(fid).c_str();
@@ -2661,7 +2671,8 @@ XrdFstOfs::CommitCompressedSize(unsigned long long fid,
 
   if (rc) {
     eos_static_err("msg=\"failed to commit compressed size\" fxid=%08llx "
-                   "csize=%llu", fid, csize);
+                   "csize=%llu",
+                   fid, csize);
   }
 
   return rc;
@@ -2671,11 +2682,9 @@ XrdFstOfs::CommitCompressedSize(unsigned long long fid,
 // Tell the namespace the compression potential measured by the scanner.
 //------------------------------------------------------------------------------
 int
-XrdFstOfs::CommitCompressionPotential(unsigned long long fid,
-                                      unsigned potential)
+XrdFstOfs::CommitCompressionPotential(unsigned long long fid, unsigned potential)
 {
-  XrdOucString request =
-    "/?mgm.pcmd=commit&mgm.commit.cpotential=1&mgm.fid=";
+  XrdOucString request = "/?mgm.pcmd=commit&mgm.commit.cpotential=1&mgm.fid=";
   request += eos::common::FileId::Fid2Hex(fid).c_str();
   request += "&mgm.cpotential=";
   request += std::to_string(potential).c_str();
@@ -2684,7 +2693,8 @@ XrdFstOfs::CommitCompressionPotential(unsigned long long fid,
 
   if (rc) {
     eos_static_err("msg=\"failed to commit compression potential\" "
-                   "fxid=%08llx cpotential=%u", fid, potential);
+                   "fxid=%08llx cpotential=%u",
+                   fid, potential);
   }
 
   return rc;

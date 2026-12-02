@@ -1194,8 +1194,7 @@ XrdMgmOfs::Redirect(XrdOucErrInfo& error,
   // The URL-form redirect with flags is only understood by clients that
   // advertise redirect flag support e.g. the XrdHttp bridge does not and would
   // build a broken Location header out of it.
-  if (collapse && strlen(path) &&
-      (error.getUCap() & XrdOucEI::uRedirFlgs)) {
+  if (collapse && strlen(path) && (error.getUCap() & XrdOucEI::uRedirFlgs)) {
     std::string url = "root://";
     url += host;
     url += ":";
@@ -1881,8 +1880,8 @@ XrdMgmOfs::QueryResync(eos::common::FileId::fileid_t fid,
 //------------------------------------------------------------------------------
 int
 XrdMgmOfs::QueryCompress(eos::common::FileId::fileid_t fid,
-                         eos::common::FileSystem::fsid_t fsid,
-                         bool want_compression, unsigned long layout)
+                         eos::common::FileSystem::fsid_t fsid, bool want_compression,
+                         unsigned long layout)
 {
   int fst_port = 0;
   std::string fst_host;
@@ -1891,8 +1890,7 @@ XrdMgmOfs::QueryCompress(eos::common::FileId::fileid_t fid,
     eos::mgm::FileSystem* fs = FsView::gFsView.mIdView.lookupByID(fsid);
 
     if (!fs) {
-      eos_err("msg=\"no compression kick sent, no such file system\" fsid=%u",
-              fsid);
+      eos_err("msg=\"no compression kick sent, no such file system\" fsid=%u", fsid);
       return -1;
     }
 
@@ -1902,28 +1900,28 @@ XrdMgmOfs::QueryCompress(eos::common::FileId::fileid_t fid,
 
   if (fst_host.empty() || (fst_port <= 0)) {
     eos_err("msg=\"no compression kick sent, filesystem has no endpoint\" "
-            "fsid=%u", fsid);
+            "fsid=%u",
+            fsid);
     return -1;
   }
 
   const std::string request =
-    SSTR("/?fst.pcmd=compress"
-         << "&fst.compress.fsid=" << fsid
-         << "&fst.compress.fxid=" << eos::common::FileId::Fid2Hex(fid)
-         << "&fst.compress.want=" << (want_compression ? 1 : 0)
-         << "&fst.compress.lid=" << layout);
+      SSTR("/?fst.pcmd=compress" << "&fst.compress.fsid=" << fsid << "&fst.compress.fxid="
+                                 << eos::common::FileId::Fid2Hex(fid)
+                                 << "&fst.compress.want=" << (want_compression ? 1 : 0)
+                                 << "&fst.compress.lid=" << layout);
   std::string response;
-  const int query_retc = gOFS->SendQuery(fst_host, fst_port, request, response,
-                                         15);
+  const int query_retc = gOFS->SendQuery(fst_host, fst_port, request, response, 15);
 
   if (query_retc) {
     eos_err("msg=\"compression kick failed\" fxid=%08llx fsid=%u retc=%d "
-            "response=\"%s\"", fid, fsid, query_retc, response.c_str());
+            "response=\"%s\"",
+            fid, fsid, query_retc, response.c_str());
     return query_retc;
   }
 
-  eos_info("msg=\"queued replica conversion\" fxid=%08llx fsid=%u compress=%d",
-           fid, fsid, want_compression ? 1 : 0);
+  eos_info("msg=\"queued replica conversion\" fxid=%08llx fsid=%u compress=%d", fid, fsid,
+           want_compression ? 1 : 0);
   return 0;
 }
 

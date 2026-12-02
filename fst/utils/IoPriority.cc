@@ -109,7 +109,8 @@ int ioprio_needs_sysadm(int iopriority)
 // can only be raised if it is in the permitted set, which is the case when the
 // service grants it (AmbientCapabilities=) or when started as root with -R.
 //------------------------------------------------------------------------------
-static int set_sysadm_effective(bool enable)
+static int
+set_sysadm_effective(bool enable)
 {
   struct __user_cap_header_struct cap_header;
   struct __user_cap_data_struct cap_data[_LINUX_CAPABILITY_U32S_3];

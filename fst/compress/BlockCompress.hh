@@ -64,15 +64,14 @@ constexpr char kCSizeClearAttr[] = "user.eos.csize.clear";
 //! Pack one logical block into slot[0, block_size). Returns how many bytes
 //! at the start of the slot are occupied.
 //------------------------------------------------------------------------------
-std::size_t EncodeSlot(const char* src, std::size_t src_len,
-                       std::size_t block_size, char* slot);
+std::size_t EncodeSlot(const char* src, std::size_t src_len, std::size_t block_size,
+                       char* slot);
 
 //------------------------------------------------------------------------------
 //! Fill dst[0, expect) from a slot. A valid ZSTD header is expanded. Anything
 //! else is copied as plain bytes. The remainder of dst is zero.
 //------------------------------------------------------------------------------
-void DecodeSlot(const char* slot, std::size_t slot_len, std::size_t expect,
-                char* dst);
+void DecodeSlot(const char* slot, std::size_t slot_len, std::size_t expect, char* dst);
 
 //------------------------------------------------------------------------------
 //! Drop the unused tail of a slot. The file must already cover that range.
@@ -150,8 +149,7 @@ struct RenameExclusion {
 //------------------------------------------------------------------------------
 int ConvertToCompressed(const std::string& path, std::size_t block_size,
                         std::uint64_t* compressed_size = nullptr,
-                        RewriteGuard guard = nullptr,
-                        void* guard_arg = nullptr,
+                        RewriteGuard guard = nullptr, void* guard_arg = nullptr,
                         const RenameExclusion* exclusion = nullptr,
                         unsigned rate_mbs = 0);
 
@@ -162,8 +160,7 @@ int ConvertToCompressed(const std::string& path, std::size_t block_size,
 //! file, exclusion, and -EAGAIN rule are the same as ConvertToCompressed.
 //------------------------------------------------------------------------------
 int ConvertToUncompressed(const std::string& path, std::size_t block_size = 0,
-                          bool mark_csize_clear = false,
-                          RewriteGuard guard = nullptr,
+                          bool mark_csize_clear = false, RewriteGuard guard = nullptr,
                           void* guard_arg = nullptr,
                           const RenameExclusion* exclusion = nullptr,
                           unsigned rate_mbs = 0);

@@ -471,8 +471,7 @@ public:
   //----------------------------------------------------------------------------
   //! Apply compressworkers or compressrate reported for one filesystem.
   //----------------------------------------------------------------------------
-  void ConfigureCompression(unsigned long fsid, const std::string& key,
-                            long long value);
+  void ConfigureCompression(unsigned long fsid, const std::string& key, long long value);
 
   //----------------------------------------------------------------------------
   //! Queue compression or decompression for one replica.
@@ -634,8 +633,7 @@ public:
   //! Queue compression or decompression of one local replica. Sent by the MGM
   //! when a file is marked with --compress or --uncompress.
   //----------------------------------------------------------------------------
-  int HandleCompress(XrdOucEnv& env, XrdOucErrInfo& err_obj,
-                     const XrdSecEntity* client);
+  int HandleCompress(XrdOucEnv& env, XrdOucErrInfo& err_obj, const XrdSecEntity* client);
 
   //----------------------------------------------------------------------------
   //! Queue file for MGM sync operation

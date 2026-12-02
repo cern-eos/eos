@@ -158,15 +158,14 @@ MkdirPermError(eos::IContainerMD* dir, const Acl& acl,
     // An explicit '!w' ACL denial overrides POSIX mode bits and must
     // not fall through to the standard permission check.
     if (acl.CanNotWrite() && vid.uid && !vid.sudoer) {
-      return mkpath ? "create parent directory - forbidden by ACL" :
-             "create directory - forbidden by ACL";
+      return mkpath ? "create parent directory - forbidden by ACL"
+                    : "create directory - forbidden by ACL";
     }
 
     stdpermcheck = !acl.CanWrite() && !acl.CanWriteOnce();
   }
 
-  if (stdpermcheck &&
-      (vid.token || !dir->access(vid.uid, vid.gid, X_OK | W_OK))) {
+  if (stdpermcheck && (vid.token || !dir->access(vid.uid, vid.gid, X_OK | W_OK))) {
     return mkpath ? "create parent directory" : "access(XW) parent directory";
   }
 
@@ -466,8 +465,7 @@ XrdMgmOfs::_mkdir(const char* path,
             if (newdir && !nopermissioncheck) {
               Acl dir_acl(dir_attrs, vid);
 
-              if (const char* msg = MkdirPermError(newdir.get(), dir_acl, vid,
-                                                   true)) {
+              if (const char* msg = MkdirPermError(newdir.get(), dir_acl, vid, true)) {
                 errno = EPERM;
                 return Emsg(epname, error, EPERM, msg, cPath.GetSubPath(j));
               }
@@ -564,8 +562,7 @@ XrdMgmOfs::_mkdir(const char* path,
     // A parallel mkdir -p created it after the existence check
     if (recurse && (errno == EEXIST)) {
       try {
-        std::shared_ptr<eos::IContainerMD> existing =
-          eosView->getContainer(path);
+        std::shared_ptr<eos::IContainerMD> existing = eosView->getContainer(path);
 
         if (outino) {
           *outino = existing->getId();

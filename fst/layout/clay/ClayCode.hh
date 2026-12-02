@@ -42,13 +42,9 @@ EOSFSTNAMESPACE_BEGIN
 //!   - Clay10: 10 data + 2 parity, 12 stripes, 11 helpers
 //!   - Clay15: 15 data + 3 parity, 18 stripes, 16 helpers
 //------------------------------------------------------------------------------
-class ClayCode
-{
+class ClayCode {
 public:
-  enum class Profile {
-    Clay10,
-    Clay15
-  };
+  enum class Profile { Clay10, Clay15 };
 
   // A contiguous run of sub-chunks inside one stripe block.
   struct Range {
@@ -62,31 +58,38 @@ public:
   ClayCode(const ClayCode&) = delete;
   ClayCode& operator=(const ClayCode&) = delete;
 
-  Profile GetProfile() const
+  Profile
+  GetProfile() const
   {
     return profile_;
   }
-  int DataCount() const
+  int
+  DataCount() const
   {
     return k_;
   }
-  int ParityCount() const
+  int
+  ParityCount() const
   {
     return m_;
   }
-  int StripeCount() const
+  int
+  StripeCount() const
   {
     return k_ + m_;
   }
-  int HelperCount() const
+  int
+  HelperCount() const
   {
     return d_;
   }
-  int SubChunkCount() const
+  int
+  SubChunkCount() const
   {
     return sub_chunk_no_;
   }
-  int CouplingFactor() const
+  int
+  CouplingFactor() const
   {
     return q_;
   }
@@ -137,26 +140,21 @@ private:
   struct ScalarMds;
 
   int Prepare(int chunk_size) const;
-  int DecodeNodes(std::set<int>& erased, std::vector<char*>& nodes,
-                  int chunk_size);
+  int DecodeNodes(std::set<int>& erased, std::vector<char*>& nodes, int chunk_size);
   int DecodeLayered(std::set<int>& erased, std::vector<char*>& nodes,
                     std::vector<std::vector<char>>& uncoupled, int chunk_size);
-  int DecodeErasures(const std::set<int>& erased, int z,
-                     std::vector<char*>& nodes,
+  int DecodeErasures(const std::set<int>& erased, int z, std::vector<char*>& nodes,
                      std::vector<std::vector<char>>& uncoupled, int sc_size);
   int DecodeUncoupled(const std::set<int>& erased, int z,
                       std::vector<std::vector<char>>& uncoupled, int sc_size);
   void SetPlaneOrder(std::vector<int>& order, const std::set<int>& erased) const;
-  int RecoverType1(std::vector<char*>& nodes, int x, int y, int z,
-                   const int* z_vec, std::vector<std::vector<char>>& uncoupled,
-                   int sc_size);
+  int RecoverType1(std::vector<char*>& nodes, int x, int y, int z, const int* z_vec,
+                   std::vector<std::vector<char>>& uncoupled, int sc_size);
   int CoupledFromUncoupled(std::vector<char*>& nodes, int x, int y, int z,
-                           const int* z_vec,
-                           std::vector<std::vector<char>>& uncoupled,
+                           const int* z_vec, std::vector<std::vector<char>>& uncoupled,
                            int sc_size);
   int UncoupledFromCoupled(std::vector<char*>& nodes, int x, int y, int z,
-                           const int* z_vec,
-                           std::vector<std::vector<char>>& uncoupled,
+                           const int* z_vec, std::vector<std::vector<char>>& uncoupled,
                            int sc_size);
   int MaxIscore(const std::set<int>& erased) const;
   void PlaneVector(int z, int* z_vec) const;

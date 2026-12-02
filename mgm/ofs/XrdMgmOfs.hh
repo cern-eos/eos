@@ -1427,8 +1427,8 @@ public:
   //! @return 0 when the replica was queued or already in the requested state
   //----------------------------------------------------------------------------
   int QueryCompress(eos::common::FileId::fileid_t fid,
-                    eos::common::FileSystem::fsid_t fsid,
-                    bool want_compression, unsigned long layout);
+                    eos::common::FileSystem::fsid_t fsid, bool want_compression,
+                    unsigned long layout);
 
   //----------------------------------------------------------------------------
   //! Remove file/container metadata object that was already deleted before

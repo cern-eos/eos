@@ -48,8 +48,8 @@ CompressionPotential(const std::uint64_t counts[256], std::uint64_t total)
       continue;
     }
 
-    const double probability = static_cast<double>(counts[i]) /
-                               static_cast<double>(total);
+    const double probability =
+        static_cast<double>(counts[i]) / static_cast<double>(total);
     entropy -= probability * std::log2(probability);
   }
 

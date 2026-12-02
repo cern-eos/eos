@@ -635,7 +635,8 @@ XrdFstOfsFile::open(const char* path, XrdSfsFileOpenMode open_mode,
     bool armed = false;
 
     RenameOpenGuard(unsigned long fs, std::uint64_t id)
-      : fsid(fs), fid(id)
+        : fsid(fs)
+        , fid(id)
     {
       if (fid != 0) {
         gOFS.mCompressPool.NoteOpenBegin(fsid, fid);
@@ -757,13 +758,14 @@ XrdFstOfsFile::open(const char* path, XrdSfsFileOpenMode open_mode,
 
     if (eos::common::LayoutId::HasCompression(local_lid) !=
         eos::common::LayoutId::HasCompression(mLid)) {
-      eos::common::LayoutId::SetCompression(
-        local_lid, eos::common::LayoutId::HasCompression(mLid));
+      eos::common::LayoutId::SetCompression(local_lid,
+                                            eos::common::LayoutId::HasCompression(mLid));
       mFmd->mProtoFmd.set_lid(local_lid);
 
       if (!gOFS.mFmdHandler->Commit(mFmd.get())) {
         eos_err("msg=\"failed to store compression target\" fxid=%08llx "
-                "fsid=%u", mFileId, mFsId);
+                "fsid=%u",
+                mFileId, mFsId);
       }
     }
   }
@@ -4629,8 +4631,7 @@ XrdFstOfsFile::QueueCompression()
   job.fid = mFileId;
   job.fsid = mFsId;
   job.publish = mLayout->IsEntryServer() && !LayoutId::IsRain(mLid);
-  gOFS.mCompressPool.EnqueueConversion(std::move(job),
-                                       LayoutId::HasCompression(mLid));
+  gOFS.mCompressPool.EnqueueConversion(std::move(job), LayoutId::HasCompression(mLid));
 }
 
 //------------------------------------------------------------------------------

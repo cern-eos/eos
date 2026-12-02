@@ -806,8 +806,7 @@ XrdMgmOfs::_rename(const char* old_name, const char* new_name, XrdOucErrInfo& er
             // The files of the tree in quota, from the namespace: the names
             // that _find lists can not be split, it lists a symlink as
             // "<name> -> <target>" and a name can contain " -> " itself
-            for (rfoundit = found.rbegin(); rfoundit != found.rend();
-                 rfoundit++) {
+            for (rfoundit = found.rbegin(); rfoundit != found.rend(); rfoundit++) {
               if (nested_qnode_dirs.count(rfoundit->first)) {
                 continue;
               }

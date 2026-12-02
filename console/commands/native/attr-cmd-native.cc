@@ -424,19 +424,15 @@ public:
                       {"sys.forced.space", "default"},
                       {"sys.forced.blockchecksum", "crc32c"}};
         } else if (value == "clay10") {
-          defaults = {{"sys.forced.blocksize", "1M"},
-                      {"sys.forced.checksum", "adler"},
-                      {"sys.forced.layout", "clay10"},
-                      {"sys.forced.nstripes", "12"},
-                      {"sys.forced.space", "default"},
-                      {"sys.forced.blockchecksum", "crc32c"}};
+          defaults = {
+              {"sys.forced.blocksize", "1M"},  {"sys.forced.checksum", "adler"},
+              {"sys.forced.layout", "clay10"}, {"sys.forced.nstripes", "12"},
+              {"sys.forced.space", "default"}, {"sys.forced.blockchecksum", "crc32c"}};
         } else if (value == "clay15") {
-          defaults = {{"sys.forced.blocksize", "4M"},
-                      {"sys.forced.checksum", "adler"},
-                      {"sys.forced.layout", "clay15"},
-                      {"sys.forced.nstripes", "18"},
-                      {"sys.forced.space", "default"},
-                      {"sys.forced.blockchecksum", "crc32c"}};
+          defaults = {
+              {"sys.forced.blocksize", "4M"},  {"sys.forced.checksum", "adler"},
+              {"sys.forced.layout", "clay15"}, {"sys.forced.nstripes", "18"},
+              {"sys.forced.space", "default"}, {"sys.forced.blockchecksum", "crc32c"}};
         } else {
           printHelp();
           global_retc = EINVAL;

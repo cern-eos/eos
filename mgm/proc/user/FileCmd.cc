@@ -1354,8 +1354,7 @@ FileCmd::ConvertSubcmd(const eos::console::FileConvertProto& convert,
       std_err << "error: --compress and --uncompress are mutually exclusive";
       retc = EINVAL;
     } else if (convert.rewrite() || !convert.layout().empty() ||
-               !convert.target_space().empty() ||
-               !convert.placement_policy().empty() ||
+               !convert.target_space().empty() || !convert.placement_policy().empty() ||
                !convert.checksum().empty()) {
       std_err << "error: --compress and --uncompress only change the "
                  "compression bit of the current layout";
@@ -1395,8 +1394,7 @@ FileCmd::ConvertSubcmd(const eos::console::FileConvertProto& convert,
           if (eos::common::LayoutId::HasCompression(layout) == enable) {
             std_out << "info: already marked "
                     << (enable ? "for compression" : "as uncompressed")
-                    << ", layout="
-                    << eos::common::LayoutId::PrintLayoutString(layout)
+                    << ", layout=" << eos::common::LayoutId::PrintLayoutString(layout)
                     << " path=" << spath;
           } else {
             eos::common::LayoutId::SetCompression(layout, enable);
@@ -1408,8 +1406,7 @@ FileCmd::ConvertSubcmd(const eos::console::FileConvertProto& convert,
             kick_fsids = fmd->getLocations();
             std_out << "success: marked for "
                     << (enable ? "compression" : "decompression")
-                    << ", layout="
-                    << eos::common::LayoutId::PrintLayoutString(layout)
+                    << ", layout=" << eos::common::LayoutId::PrintLayoutString(layout)
                     << " path=" << spath;
           }
         }
@@ -1431,9 +1428,8 @@ FileCmd::ConvertSubcmd(const eos::console::FileConvertProto& convert,
           }
 
           if (failed) {
-            std_err << "error: failed to queue conversion on " << failed
-                    << " of " << kick_fsids.size() << " replica(s), path="
-                    << spath;
+            std_err << "error: failed to queue conversion on " << failed << " of "
+                    << kick_fsids.size() << " replica(s), path=" << spath;
             retc = EIO;
           }
         }

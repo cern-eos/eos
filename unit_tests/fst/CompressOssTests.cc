@@ -48,7 +48,8 @@ using eos::fst::XrdFstOssFile;
 
 namespace {
 
-XrdFstOss& GetTestOss()
+XrdFstOss&
+GetTestOss()
 {
   static XrdSysLogger logger(fileno(stderr), 0);
   static XrdFstOss* oss = []() {
@@ -61,7 +62,9 @@ XrdFstOss& GetTestOss()
 
 class CompressOssTest : public ::testing::Test {
 protected:
-  void SetUp() override {
+  void
+  SetUp() override
+  {
     (void)GetTestOss();
     char tmpl[] = "/tmp/eos-compress-oss-XXXXXX";
     const int fd = mkstemp(tmpl);
@@ -70,7 +73,9 @@ protected:
     close(fd);
   }
 
-  void TearDown() override {
+  void
+  TearDown() override
+  {
     if (mOss) {
       mOss->Close();
       delete mOss;
@@ -82,13 +87,17 @@ protected:
     }
   }
 
-  unsigned long CompressedLid() const {
+  unsigned long
+  CompressedLid() const
+  {
     unsigned long lid = LayoutId::GetId(LayoutId::kPlain, LayoutId::kAdler);
     LayoutId::SetCompression(lid, true);
     return lid;
   }
 
-  int OpenWithLid(unsigned long lid, int flags) {
+  int
+  OpenWithLid(unsigned long lid, int flags)
+  {
     if (mOss) {
       mOss->Close();
       delete mOss;
@@ -100,16 +109,21 @@ protected:
     return mOss->Open(mPath.c_str(), flags, 0644, env);
   }
 
-  int OpenCompressed(int flags) {
+  int
+  OpenCompressed(int flags)
+  {
     return OpenWithLid(CompressedLid(), flags);
   }
 
-  int OpenPlain(int flags) {
+  int
+  OpenPlain(int flags)
+  {
     return OpenWithLid(LayoutId::GetId(LayoutId::kPlain, LayoutId::kAdler), flags);
   }
 
-  static int SetXattr(const std::string& path, const char* name,
-                      const std::string& value) {
+  static int
+  SetXattr(const std::string& path, const char* name, const std::string& value)
+  {
 #ifdef __APPLE__
     return setxattr(path.c_str(), name, value.data(), value.size(), 0, 0);
 #else
@@ -117,7 +131,9 @@ protected:
 #endif
   }
 
-  static bool AppendByte(void* arg) {
+  static bool
+  AppendByte(void* arg)
+  {
     const char* path = static_cast<const char*>(arg);
     const int fd = open(path, O_WRONLY | O_APPEND);
 
@@ -131,7 +147,9 @@ protected:
     return n != 1;
   }
 
-  static std::string GetXattr(const std::string& path, const char* name) {
+  static std::string
+  GetXattr(const std::string& path, const char* name)
+  {
     char buf[64];
 #ifdef __APPLE__
     const ssize_t n = getxattr(path.c_str(), name, buf, sizeof(buf), 0, 0);
@@ -179,18 +197,17 @@ TEST(CompressionPotential, MapsEntropyToPercent)
   EXPECT_EQ(CompressionPotential(counts, 256), 0u);
 }
 
-TEST(LayoutCompressionBit, RoundTripKeepsTheOtherFields) {
+TEST(LayoutCompressionBit, RoundTripKeepsTheOtherFields)
+{
   unsigned long lid = LayoutId::GetId(LayoutId::kReplica, LayoutId::kCRC32C, 2,
                                       LayoutId::k1M, LayoutId::kAdler);
   EXPECT_FALSE(LayoutId::HasCompression(lid));
   LayoutId::SetCompression(lid, true);
   EXPECT_TRUE(LayoutId::HasCompression(lid));
   EXPECT_EQ(LayoutId::GetLayoutType(lid), LayoutId::kReplica);
-  EXPECT_EQ(LayoutId::GetChecksum(lid),
-            static_cast<unsigned long>(LayoutId::kCRC32C));
+  EXPECT_EQ(LayoutId::GetChecksum(lid), static_cast<unsigned long>(LayoutId::kCRC32C));
   EXPECT_EQ(LayoutId::GetBlocksize(lid), 1024ul * 1024ul);
-  EXPECT_NE(LayoutId::PrintLayoutString(lid).find(":zstd"),
-            std::string::npos);
+  EXPECT_NE(LayoutId::PrintLayoutString(lid).find(":zstd"), std::string::npos);
   LayoutId::SetCompression(lid, false);
   EXPECT_FALSE(LayoutId::HasCompression(lid));
   EXPECT_EQ(LayoutId::CompressionRatio(2500, 1000), "1:2.5");
@@ -198,13 +215,14 @@ TEST(LayoutCompressionBit, RoundTripKeepsTheOtherFields) {
   EXPECT_TRUE(LayoutId::CompressionRatio(1000, 0).empty());
 }
 
-TEST_F(CompressOssTest, RoundTripAndOverwrite) {
+TEST_F(CompressOssTest, RoundTripAndOverwrite)
+{
   ASSERT_EQ(OpenCompressed(O_RDWR | O_CREAT), XrdOssOK);
   const std::string payload(3 * 4096, 'A');
   ASSERT_EQ(mOss->Write(payload.data(), 0, payload.size()),
             static_cast<ssize_t>(payload.size()));
 
-  struct stat logical {};
+  struct stat logical{};
   ASSERT_EQ(mOss->Fstat(&logical), 0);
   EXPECT_EQ(logical.st_size, static_cast<off_t>(payload.size()));
 
@@ -224,8 +242,7 @@ TEST_F(CompressOssTest, RoundTripAndOverwrite) {
   ASSERT_EQ(eos::fst::compress::ConvertToCompressed(mPath, 4096, &csize), 0);
   EXPECT_GT(csize, 0u);
   EXPECT_LT(csize, payload.size());
-  EXPECT_EQ(LayoutId::CompressionRatio(payload.size(), csize).substr(0, 2),
-            "1:");
+  EXPECT_EQ(LayoutId::CompressionRatio(payload.size(), csize).substr(0, 2), "1:");
 
   ASSERT_EQ(OpenCompressed(O_RDWR), XrdOssOK);
   ASSERT_EQ(mOss->Read(read_back.data(), 0, read_back.size()),
@@ -242,7 +259,8 @@ TEST_F(CompressOssTest, RoundTripAndOverwrite) {
   EXPECT_EQ(read_back.substr(5100), payload.substr(5100));
 }
 
-TEST_F(CompressOssTest, ConvertPlainFileAtomically) {
+TEST_F(CompressOssTest, ConvertPlainFileAtomically)
+{
   const std::string payload(2 * 4096, 'C');
   const int fd = open(mPath.c_str(), O_RDWR | O_TRUNC);
   ASSERT_GE(fd, 0);
@@ -254,8 +272,7 @@ TEST_F(CompressOssTest, ConvertPlainFileAtomically) {
   ASSERT_EQ(eos::fst::compress::ConvertToCompressed(mPath, 4096, &csize), 0);
   EXPECT_GT(csize, 0u);
   EXPECT_LT(csize, payload.size());
-  EXPECT_EQ(LayoutId::CompressionRatio(payload.size(), csize).substr(0, 2),
-            "1:");
+  EXPECT_EQ(LayoutId::CompressionRatio(payload.size(), csize).substr(0, 2), "1:");
   ASSERT_EQ(OpenCompressed(O_RDONLY), XrdOssOK);
 
   std::string read_back(payload.size(), '\0');
@@ -263,7 +280,7 @@ TEST_F(CompressOssTest, ConvertPlainFileAtomically) {
             static_cast<ssize_t>(read_back.size()));
   EXPECT_EQ(read_back, payload);
 
-  struct stat on_disk {};
+  struct stat on_disk{};
   ASSERT_EQ(stat(mPath.c_str(), &on_disk), 0);
   EXPECT_GT(on_disk.st_size, 0);
 #if defined(__linux__)
@@ -271,7 +288,8 @@ TEST_F(CompressOssTest, ConvertPlainFileAtomically) {
 #endif
 }
 
-TEST_F(CompressOssTest, DiscardConversionWhenSourceChanges) {
+TEST_F(CompressOssTest, DiscardConversionWhenSourceChanges)
+{
   const std::string payload(4096, 'C');
   const int fd = open(mPath.c_str(), O_RDWR | O_TRUNC);
   ASSERT_GE(fd, 0);
@@ -279,9 +297,9 @@ TEST_F(CompressOssTest, DiscardConversionWhenSourceChanges) {
             static_cast<ssize_t>(payload.size()));
   close(fd);
 
-  EXPECT_EQ(eos::fst::compress::ConvertToCompressed(
-              mPath, 4096, nullptr, CompressOssTest::AppendByte,
-              const_cast<char*>(mPath.c_str())),
+  EXPECT_EQ(eos::fst::compress::ConvertToCompressed(mPath, 4096, nullptr,
+                                                    CompressOssTest::AppendByte,
+                                                    const_cast<char*>(mPath.c_str())),
             -EAGAIN);
   EXPECT_FALSE(eos::fst::compress::IsConverted(mPath));
   EXPECT_NE(access((mPath + ".eoscompress").c_str(), F_OK), 0);
@@ -289,13 +307,13 @@ TEST_F(CompressOssTest, DiscardConversionWhenSourceChanges) {
   const int check = open(mPath.c_str(), O_RDONLY);
   ASSERT_GE(check, 0);
   std::string got(payload.size() + 1, '\0');
-  ASSERT_EQ(read(check, got.data(), got.size()),
-            static_cast<ssize_t>(got.size()));
+  ASSERT_EQ(read(check, got.data(), got.size()), static_cast<ssize_t>(got.size()));
   close(check);
   EXPECT_EQ(got, payload + "Z");
 }
 
-TEST_F(CompressOssTest, UncompressRestoresPlainBytes) {
+TEST_F(CompressOssTest, UncompressRestoresPlainBytes)
+{
   std::string payload(4096, 'A');
   payload.resize(4096 + 200);
 
@@ -326,7 +344,7 @@ TEST_F(CompressOssTest, UncompressRestoresPlainBytes) {
   EXPECT_TRUE(eos::fst::compress::DropCSizeClear(mPath));
   EXPECT_FALSE(eos::fst::compress::CSizeClearPending(mPath));
 
-  struct stat on_disk {};
+  struct stat on_disk{};
   ASSERT_EQ(stat(mPath.c_str(), &on_disk), 0);
   EXPECT_EQ(on_disk.st_size, static_cast<off_t>(payload.size()));
 

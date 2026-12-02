@@ -181,9 +181,7 @@ public:
   inline uint64_t
   getCSize() const override
   {
-    return this->runReadOp([this]() {
-      return mFile.csize();
-    });
+    return this->runReadOp([this]() { return mFile.csize(); });
   }
 
   void setCSize(uint64_t size) override;
@@ -194,9 +192,7 @@ public:
   inline uint32_t
   getCPotential() const override
   {
-    return this->runReadOp([this]() {
-      return mFile.cpotential();
-    });
+    return this->runReadOp([this]() { return mFile.cpotential(); });
   }
 
   void setCPotential(uint32_t potential) override;

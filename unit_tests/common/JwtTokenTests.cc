@@ -95,9 +95,9 @@ TEST(JwtTokenTests, ExactPathAndExpiry)
 
 TEST(JwtTokenTests, RejectsOtherJwts)
 {
-  const std::string other =
-    "eyJhbGciOiJub25lIn0."
-    "eyJpc3MiOiJodHRwczovL2RlbW8uc2NpdG9rZW5zLm9yZyIsInN1YiI6ImpvZSIsImV4cCI6NDEwMjQ0NDgwMH0.";
+  const std::string other = "eyJhbGciOiJub25lIn0."
+                            "eyJpc3MiOiJodHRwczovL2RlbW8uc2NpdG9rZW5zLm9yZyIsInN1YiI6Impv"
+                            "ZSIsImV4cCI6NDEwMjQ0NDgwMH0.";
   ASSERT_FALSE(eos::common::JwtTok::IsEosJwt(other));
   ASSERT_FALSE(eos::common::JwtTok::IsEosJwt("zteos64:abc"));
   ASSERT_TRUE(eos::common::EosTok::IsEosCredential("zteos64:abc"));

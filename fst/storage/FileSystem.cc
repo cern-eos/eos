@@ -104,7 +104,7 @@ struct SwitchToRootEuid {
   //! Flag to mark any failures
   bool mFailed {false};
   //! Flag to mark that the identity was switched and needs reverting
-  bool mSwitched {false};
+  bool mSwitched{false};
 };
 }
 

@@ -28,8 +28,8 @@ TEST(LayoutId, ClayProfilesAreFixed)
   using eos::common::LayoutId;
   // A caller-supplied stripe count is replaced by the profile geometry.
   // clay15 is 15 data + 3 parity, not 12+3.
-  const unsigned long clay10 = LayoutId::GetId(
-                                 LayoutId::kClay10, LayoutId::kAdler, 6, LayoutId::k1M);
+  const unsigned long clay10 =
+      LayoutId::GetId(LayoutId::kClay10, LayoutId::kAdler, 6, LayoutId::k1M);
   EXPECT_EQ(LayoutId::GetLayoutType(clay10),
             static_cast<unsigned long>(LayoutId::kClay10));
   EXPECT_STREQ(LayoutId::GetLayoutTypeString(clay10), "clay10");
@@ -38,9 +38,8 @@ TEST(LayoutId, ClayProfilesAreFixed)
   EXPECT_EQ(LayoutId::GetLayoutFromString("clay10"), LayoutId::kClay10);
   EXPECT_NEAR(LayoutId::GetSizeFactor(clay10), 12.0 / 10.0, 1e-9);
 
-  const unsigned long clay15 = LayoutId::GetId(
-                                 LayoutId::kClay15, LayoutId::kAdler, 12, LayoutId::k1M,
-                                 LayoutId::kCRC32C, 0, 4);
+  const unsigned long clay15 = LayoutId::GetId(LayoutId::kClay15, LayoutId::kAdler, 12,
+                                               LayoutId::k1M, LayoutId::kCRC32C, 0, 4);
   EXPECT_EQ(LayoutId::GetLayoutType(clay15),
             static_cast<unsigned long>(LayoutId::kClay15));
   EXPECT_STREQ(LayoutId::GetLayoutTypeString(clay15), "clay15");

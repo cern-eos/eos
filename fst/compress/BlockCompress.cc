@@ -22,18 +22,18 @@
  ************************************************************************/
 
 #include "fst/compress/BlockCompress.hh"
-#include <zstd.h>
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <fcntl.h>
 #include <string>
+#include <sys/stat.h>
 #include <thread>
+#include <unistd.h>
 #include <vector>
+#include <zstd.h>
 
 #if defined(__linux__)
 #include <sys/xattr.h>
@@ -62,7 +62,8 @@ struct Header {
 
 static_assert(sizeof(Header) == kHeaderBytes, "slot header must be 16 bytes");
 
-int SetAttr(int fd, const char* name, const void* value, std::size_t size)
+int
+SetAttr(int fd, const char* name, const void* value, std::size_t size)
 {
 #ifdef __APPLE__
   return fsetxattr(fd, name, value, size, 0, 0);
@@ -71,7 +72,8 @@ int SetAttr(int fd, const char* name, const void* value, std::size_t size)
 #endif
 }
 
-ssize_t GetAttr(int fd, const char* name, void* value, std::size_t size)
+ssize_t
+GetAttr(int fd, const char* name, void* value, std::size_t size)
 {
 #ifdef __APPLE__
   return fgetxattr(fd, name, value, size, 0, 0);
@@ -80,7 +82,8 @@ ssize_t GetAttr(int fd, const char* name, void* value, std::size_t size)
 #endif
 }
 
-int DropAttr(int fd, const char* name)
+int
+DropAttr(int fd, const char* name)
 {
 #ifdef __APPLE__
   return fremovexattr(fd, name, 0);
@@ -89,7 +92,8 @@ int DropAttr(int fd, const char* name)
 #endif
 }
 
-bool CopyXattrs(int src, int dst)
+bool
+CopyXattrs(int src, int dst)
 {
 #if defined(__linux__) || defined(__APPLE__)
 #ifdef __APPLE__
@@ -134,13 +138,14 @@ bool CopyXattrs(int src, int dst)
 
   return true;
 #else
-  (void) src;
-  (void) dst;
+  (void)src;
+  (void)dst;
   return true;
 #endif
 }
 
-bool ParseUint(const char* text, std::uint64_t& size)
+bool
+ParseUint(const char* text, std::uint64_t& size)
 {
   char* end = nullptr;
   errno = 0;
@@ -154,7 +159,8 @@ bool ParseUint(const char* text, std::uint64_t& size)
   return true;
 }
 
-bool ReadUintAttr(int fd, const char* name, std::uint64_t& size)
+bool
+ReadUintAttr(int fd, const char* name, std::uint64_t& size)
 {
   char buf[32];
   const ssize_t n = GetAttr(fd, name, buf, sizeof(buf) - 1);
@@ -170,13 +176,16 @@ bool ReadUintAttr(int fd, const char* name, std::uint64_t& size)
 //------------------------------------------------------------------------------
 //! Sleep so that written bytes stay within rate_mbs. Zero is unlimited.
 //------------------------------------------------------------------------------
-class OutputPacer
-{
+class OutputPacer {
 public:
   explicit OutputPacer(unsigned rate_mbs)
-    : mRate(rate_mbs), mStart(std::chrono::steady_clock::now()) {}
+      : mRate(rate_mbs)
+      , mStart(std::chrono::steady_clock::now())
+  {
+  }
 
-  void Account(std::size_t nbytes)
+  void
+  Account(std::size_t nbytes)
   {
     if ((mRate == 0) || (nbytes == 0)) {
       return;
@@ -185,16 +194,15 @@ public:
     mWritten += nbytes;
     const auto elapsed = std::chrono::steady_clock::now() - mStart;
     const auto elapsed_ns =
-      std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
+        std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
 
     if (elapsed_ns < 0) {
       return;
     }
 
-    const std::uint64_t bps =
-      static_cast<std::uint64_t>(mRate) * 1024ull * 1024ull;
+    const std::uint64_t bps = static_cast<std::uint64_t>(mRate) * 1024ull * 1024ull;
     const std::uint64_t allowed =
-      bps * static_cast<std::uint64_t>(elapsed_ns) / 1000000000ull;
+        bps * static_cast<std::uint64_t>(elapsed_ns) / 1000000000ull;
 
     if (mWritten <= allowed) {
       return;
@@ -211,13 +219,15 @@ private:
   std::uint64_t mWritten = 0;
 };
 
-bool WriteUintAttr(int fd, const char* name, std::uint64_t size)
+bool
+WriteUintAttr(int fd, const char* name, std::uint64_t size)
 {
   const std::string text = std::to_string(size);
   return SetAttr(fd, name, text.data(), text.size()) == 0;
 }
 
-bool SameSource(const struct stat& before, const struct stat& now)
+bool
+SameSource(const struct stat& before, const struct stat& now)
 {
   if ((before.st_dev != now.st_dev) || (before.st_ino != now.st_ino) ||
       (before.st_size != now.st_size)) {
@@ -236,11 +246,10 @@ bool SameSource(const struct stat& before, const struct stat& now)
 //------------------------------------------------------------------------------
 //! Keeps a rename exclusion until the commit attempt returns.
 //------------------------------------------------------------------------------
-class HeldRename
-{
+class HeldRename {
 public:
   explicit HeldRename(const RenameExclusion* exclusion)
-    : mExclusion(exclusion)
+      : mExclusion(exclusion)
   {
     if (!mExclusion || !mExclusion->acquire) {
       mExclusion = nullptr;
@@ -258,7 +267,8 @@ public:
     }
   }
 
-  bool ok() const
+  bool
+  ok() const
   {
     return mHeld;
   }
@@ -276,9 +286,10 @@ private:
 //! inode captured at the start. The exclusion is held from before the final
 //! stat until after the rename. A change drops the temporary file instead.
 //------------------------------------------------------------------------------
-int CommitIfUnchanged(int src, const std::string& path, const std::string& tmp,
-                      const struct stat& before, RewriteGuard guard,
-                      void* guard_arg, const RenameExclusion* exclusion)
+int
+CommitIfUnchanged(int src, const std::string& path, const std::string& tmp,
+                  const struct stat& before, RewriteGuard guard, void* guard_arg,
+                  const RenameExclusion* exclusion)
 {
   if (guard && guard(guard_arg)) {
     return -EBUSY;
@@ -290,13 +301,13 @@ int CommitIfUnchanged(int src, const std::string& path, const std::string& tmp,
     return -EBUSY;
   }
 
-  struct stat now {};
+  struct stat now{};
 
   if (::fstat(src, &now) != 0) {
     return -errno;
   }
 
-  struct stat at_path {};
+  struct stat at_path{};
 
   if (::stat(path.c_str(), &at_path) != 0) {
     return -errno;
@@ -316,8 +327,7 @@ int CommitIfUnchanged(int src, const std::string& path, const std::string& tmp,
 } // namespace
 
 std::size_t
-EncodeSlot(const char* src, std::size_t src_len, std::size_t block_size,
-           char* slot)
+EncodeSlot(const char* src, std::size_t src_len, std::size_t block_size, char* slot)
 {
   if ((src_len == 0) || (src_len > block_size) || (block_size <= kHeaderBytes)) {
     return 0;
@@ -326,12 +336,12 @@ EncodeSlot(const char* src, std::size_t src_len, std::size_t block_size,
   std::memset(slot, 0, block_size);
   const std::size_t bound = ZSTD_compressBound(src_len);
   std::vector<char> compressed(bound);
-  const std::size_t csize = ZSTD_compress(compressed.data(), bound, src, src_len,
-                                          kZstdLevel);
+  const std::size_t csize =
+      ZSTD_compress(compressed.data(), bound, src, src_len, kZstdLevel);
 
   if (!ZSTD_isError(csize) && (kHeaderBytes + csize < src_len) &&
       (kHeaderBytes + csize <= block_size)) {
-    Header header {};
+    Header header{};
     header.magic = kMagic;
     header.method = kMethodZstd5;
     header.uncompressed = static_cast<std::uint32_t>(src_len);
@@ -351,17 +361,15 @@ DecodeSlot(const char* slot, std::size_t slot_len, std::size_t expect, char* dst
   std::memset(dst, 0, expect);
 
   if ((slot_len >= sizeof(Header)) && (expect > 0)) {
-    Header header {};
+    Header header{};
     std::memcpy(&header, slot, sizeof(header));
 
     if ((header.magic == kMagic) && (header.method == kMethodZstd5) &&
         (header.uncompressed > 0) && (header.uncompressed <= (64U << 20)) &&
-        (header.compressed > 0) &&
-        (sizeof(header) + header.compressed <= slot_len)) {
+        (header.compressed > 0) && (sizeof(header) + header.compressed <= slot_len)) {
       std::vector<char> plain(header.uncompressed);
       const std::size_t got = ZSTD_decompress(plain.data(), plain.size(),
-                                              slot + sizeof(header),
-                                              header.compressed);
+                                              slot + sizeof(header), header.compressed);
 
       if (!ZSTD_isError(got) && (got == header.uncompressed)) {
         const std::size_t copy = std::min(got, expect);
@@ -393,8 +401,8 @@ PunchTail(int fd, off_t slot_off, std::size_t used, std::size_t block_size)
   }
 
 #else
-  (void) fd;
-  (void) slot_off;
+  (void)fd;
+  (void)slot_off;
 #endif
   return 0;
 }
@@ -537,9 +545,8 @@ ReadConversionState(const std::string& path)
 
 int
 ConvertToCompressed(const std::string& path, std::size_t block_size,
-                    std::uint64_t* compressed_size, RewriteGuard guard,
-                    void* guard_arg, const RenameExclusion* exclusion,
-                    unsigned rate_mbs)
+                    std::uint64_t* compressed_size, RewriteGuard guard, void* guard_arg,
+                    const RenameExclusion* exclusion, unsigned rate_mbs)
 {
   block_size = EffectiveCompressionBlockSize(block_size);
 
@@ -553,7 +560,7 @@ ConvertToCompressed(const std::string& path, std::size_t block_size,
     return -errno;
   }
 
-  struct stat statinfo {};
+  struct stat statinfo{};
 
   if (fstat(src, &statinfo)) {
     const int rc = -errno;
@@ -564,8 +571,7 @@ ConvertToCompressed(const std::string& path, std::size_t block_size,
   const std::uint64_t logical = static_cast<std::uint64_t>(statinfo.st_size);
   const std::string tmp = path + ".eoscompress";
   ::unlink(tmp.c_str());
-  const int dst = ::open(tmp.c_str(), O_RDWR | O_CREAT | O_EXCL,
-                         statinfo.st_mode & 0777);
+  const int dst = ::open(tmp.c_str(), O_RDWR | O_CREAT | O_EXCL, statinfo.st_mode & 0777);
 
   if (dst < 0) {
     const int rc = -errno;
@@ -580,13 +586,13 @@ ConvertToCompressed(const std::string& path, std::size_t block_size,
   OutputPacer pacer(rate_mbs);
 
   for (std::uint64_t offset = 0; offset < logical; offset += block_size) {
-    const std::size_t want = static_cast<std::size_t>(
-                               std::min<std::uint64_t>(block_size, logical - offset));
+    const std::size_t want =
+        static_cast<std::size_t>(std::min<std::uint64_t>(block_size, logical - offset));
     std::size_t got = 0;
 
     while (got < want) {
-      const ssize_t n = ::pread(src, plain.data() + got, want - got,
-                                static_cast<off_t>(offset + got));
+      const ssize_t n =
+          ::pread(src, plain.data() + got, want - got, static_cast<off_t>(offset + got));
 
       if (n < 0) {
         if (errno == EINTR) {
@@ -643,10 +649,9 @@ ConvertToCompressed(const std::string& path, std::size_t block_size,
     DropAttr(dst, kCSizeClearAttr);
   }
 
-  if ((rc == 0) &&
-      (!WriteLogicalSize(dst, logical) ||
-       !WriteUintAttr(dst, kBlockSizeAttr, block_size) ||
-       !WriteUintAttr(dst, kCompressedSizeAttr, occupied))) {
+  if ((rc == 0) && (!WriteLogicalSize(dst, logical) ||
+                    !WriteUintAttr(dst, kBlockSizeAttr, block_size) ||
+                    !WriteUintAttr(dst, kCompressedSizeAttr, occupied))) {
     rc = errno ? -errno : -EIO;
   }
 
@@ -668,8 +673,7 @@ ConvertToCompressed(const std::string& path, std::size_t block_size,
   }
 
   if (rc == 0) {
-    rc = CommitIfUnchanged(src, path, tmp, statinfo, guard, guard_arg,
-                           exclusion);
+    rc = CommitIfUnchanged(src, path, tmp, statinfo, guard, guard_arg, exclusion);
   }
 
   ::close(src);
@@ -689,9 +693,8 @@ ConvertToCompressed(const std::string& path, std::size_t block_size,
 
 int
 ConvertToUncompressed(const std::string& path, std::size_t block_size,
-                      bool mark_csize_clear, RewriteGuard guard,
-                      void* guard_arg, const RenameExclusion* exclusion,
-                      unsigned rate_mbs)
+                      bool mark_csize_clear, RewriteGuard guard, void* guard_arg,
+                      const RenameExclusion* exclusion, unsigned rate_mbs)
 {
   const int src = ::open(path.c_str(), O_RDONLY);
 
@@ -708,8 +711,8 @@ ConvertToUncompressed(const std::string& path, std::size_t block_size,
 
   std::uint64_t stored_block = 0;
 
-  if (ReadBlockSize(src, stored_block) &&
-      (stored_block > kHeaderBytes) && (stored_block <= (64U << 20))) {
+  if (ReadBlockSize(src, stored_block) && (stored_block > kHeaderBytes) &&
+      (stored_block <= (64U << 20))) {
     block_size = static_cast<std::size_t>(stored_block);
   }
 
@@ -718,7 +721,7 @@ ConvertToUncompressed(const std::string& path, std::size_t block_size,
     return -EINVAL;
   }
 
-  struct stat statinfo {};
+  struct stat statinfo{};
 
   if (fstat(src, &statinfo)) {
     const int rc = -errno;
@@ -728,8 +731,7 @@ ConvertToUncompressed(const std::string& path, std::size_t block_size,
 
   const std::string tmp = path + ".eoscompress";
   ::unlink(tmp.c_str());
-  const int dst = ::open(tmp.c_str(), O_RDWR | O_CREAT | O_EXCL,
-                         statinfo.st_mode & 0777);
+  const int dst = ::open(tmp.c_str(), O_RDWR | O_CREAT | O_EXCL, statinfo.st_mode & 0777);
 
   if (dst < 0) {
     const int rc = -errno;
@@ -743,8 +745,8 @@ ConvertToUncompressed(const std::string& path, std::size_t block_size,
   OutputPacer pacer(rate_mbs);
 
   for (std::uint64_t offset = 0; offset < logical; offset += block_size) {
-    const std::size_t want = static_cast<std::size_t>(
-                               std::min<std::uint64_t>(block_size, logical - offset));
+    const std::size_t want =
+        static_cast<std::size_t>(std::min<std::uint64_t>(block_size, logical - offset));
     std::size_t got = 0;
 
     while (got < block_size) {
@@ -816,8 +818,7 @@ ConvertToUncompressed(const std::string& path, std::size_t block_size,
   }
 
   if (rc == 0) {
-    rc = CommitIfUnchanged(src, path, tmp, statinfo, guard, guard_arg,
-                           exclusion);
+    rc = CommitIfUnchanged(src, path, tmp, statinfo, guard, guard_arg, exclusion);
   }
 
   ::close(src);

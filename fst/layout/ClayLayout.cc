@@ -33,34 +33,32 @@
 
 EOSFSTNAMESPACE_BEGIN
 
-namespace
-{
+namespace {
 
 ClayCode::Profile
 ProfileFor(unsigned long lid)
 {
-  if (eos::common::LayoutId::GetLayoutType(lid) ==
-      eos::common::LayoutId::kClay15) {
+  if (eos::common::LayoutId::GetLayoutType(lid) == eos::common::LayoutId::kClay15) {
     return ClayCode::Profile::Clay15;
   }
 
   return ClayCode::Profile::Clay10;
 }
 
-}  // namespace
+} // namespace
 
 //------------------------------------------------------------------------------
 // Constructor
 //------------------------------------------------------------------------------
-ClayLayout::ClayLayout(XrdFstOfsFile* file, unsigned long lid,
-                       const XrdSecEntity* client, XrdOucErrInfo* outError,
-                       const char* path, eos::fst::FmdHandler* fmdHandler,
-                       uint16_t timeout, bool storeRecovery, off_t targetSize,
-                       std::string bookingOpaque, bool computeStripeChecksum)
-  : RainMetaLayout(file, lid, client, outError, path, timeout, storeRecovery,
-                   targetSize, std::move(bookingOpaque), fmdHandler,
-                   computeStripeChecksum),
-    mCode(ProfileFor(lid))
+ClayLayout::ClayLayout(XrdFstOfsFile* file, unsigned long lid, const XrdSecEntity* client,
+                       XrdOucErrInfo* outError, const char* path,
+                       eos::fst::FmdHandler* fmdHandler, uint16_t timeout,
+                       bool storeRecovery, off_t targetSize, std::string bookingOpaque,
+                       bool computeStripeChecksum)
+    : RainMetaLayout(file, lid, client, outError, path, timeout, storeRecovery,
+                     targetSize, std::move(bookingOpaque), fmdHandler,
+                     computeStripeChecksum)
+    , mCode(ProfileFor(lid))
 {
   mNbDataBlocks = mNbDataFiles;
   mNbTotalBlocks = mNbDataFiles + mNbParityFiles;
@@ -76,18 +74,19 @@ ClayLayout::ClayLayout(XrdFstOfsFile* file, unsigned long lid,
   if ((mNbDataFiles != static_cast<unsigned int>(mCode.DataCount())) ||
       (mNbParityFiles != static_cast<unsigned int>(mCode.ParityCount()))) {
     eos_err("msg=\"clay stripe geometry does not match the profile\" "
-            "data=%u parity=%u", mNbDataFiles, mNbParityFiles);
+            "data=%u parity=%u",
+            mNbDataFiles, mNbParityFiles);
     throw std::runtime_error("clay stripe geometry mismatch");
   }
 
   const unsigned long min_bytes = eos::common::LayoutId::BlockSize(
-                                    eos::common::LayoutId::GetClayMinBlockType(
-                                      static_cast<int>(ltype)));
+      eos::common::LayoutId::GetClayMinBlockType(static_cast<int>(ltype)));
 
   if ((min_bytes == 0) || (mStripeWidth < min_bytes) ||
       ((mStripeWidth % static_cast<uint64_t>(mCode.SubChunkCount())) != 0)) {
     eos_err("msg=\"clay block size is below the profile minimum\" "
-            "block=%llu min=%lu", mStripeWidth, min_bytes);
+            "block=%llu min=%lu",
+            mStripeWidth, min_bytes);
     throw std::runtime_error("clay block size too small");
   }
 }
@@ -131,12 +130,12 @@ ClayLayout::WriteParityToFiles(std::shared_ptr<eos::fst::RainGroup>& grp)
     }
 
     if (LegacyCopyDispatch()) {
-      grp->StoreFuture(mStripe[physical_id]->fileWriteAsync(blocks[i](),
-                       offset_local, mStripeWidth));
+      grp->StoreFuture(
+          mStripe[physical_id]->fileWriteAsync(blocks[i](), offset_local, mStripeWidth));
     } else {
       auto pbuf = blocks[i].GetBufferShared();
-      grp->StoreFuture(mStripe[physical_id]->fileWriteAsync(
-                         std::move(pbuf), 0, offset_local, mStripeWidth));
+      grp->StoreFuture(mStripe[physical_id]->fileWriteAsync(std::move(pbuf), 0,
+                                                            offset_local, mStripeWidth));
     }
   }
 
@@ -160,9 +159,7 @@ ClayLayout::PublishRecovered(eos::fst::RainGroup& blocks, unsigned int stripe_id
     if ((offset >= (offset_group + stripe_id * mStripeWidth)) &&
         (offset < (offset_group + (stripe_id + 1) * mStripeWidth))) {
       chunk->buffer = static_cast<char*>(memcpy(
-                                           chunk->buffer,
-                                           blocks[stripe_id]() + (offset % mStripeWidth),
-                                           chunk->length));
+          chunk->buffer, blocks[stripe_id]() + (offset % mStripeWidth), chunk->length));
     }
   }
 }
@@ -184,15 +181,15 @@ ClayLayout::StoreRecovered(eos::fst::RainGroup& blocks, unsigned int stripe_id,
     return true;
   }
 
-  AsyncMetaHandler* phandler = static_cast<AsyncMetaHandler*>(
-                                 mStripe[physical_id]->fileGetAsyncHandler());
+  AsyncMetaHandler* phandler =
+      static_cast<AsyncMetaHandler*>(mStripe[physical_id]->fileGetAsyncHandler());
 
   if (phandler) {
     phandler->Reset();
   }
 
   const int64_t nwrite = mStripe[physical_id]->fileWriteAsync(
-                           offset_local, blocks[stripe_id](), mStripeWidth, mTimeout);
+      offset_local, blocks[stripe_id](), mStripeWidth, mTimeout);
 
   if (nwrite != static_cast<int64_t>(mStripeWidth)) {
     eos_err("msg=\"failed write\" stripe=%u offset=%llu", stripe_id, offset_local);
@@ -200,8 +197,9 @@ ClayLayout::StoreRecovered(eos::fst::RainGroup& blocks, unsigned int stripe_id,
   }
 
   AddDataToStripeChecksum(blocks[stripe_id](), nwrite, offset_local);
-  mStripeSize = (offset_local + static_cast<uint64_t>(nwrite) < mStripeSize) ?
-                mStripeSize : offset_local + static_cast<uint64_t>(nwrite);
+  mStripeSize = (offset_local + static_cast<uint64_t>(nwrite) < mStripeSize)
+                    ? mStripeSize
+                    : offset_local + static_cast<uint64_t>(nwrite);
 
   if (phandler) {
     const uint16_t error_type = phandler->WaitOK();
@@ -241,8 +239,8 @@ ClayLayout::RepairOneStripe(eos::fst::RainGroup& blocks, unsigned int lost,
   const int repair_bytes = mCode.RepairBytes(chunk_size);
   const int sc_size = chunk_size / mCode.SubChunkCount();
 
-  if ((static_cast<int>(helpers.size()) != mCode.HelperCount()) ||
-      ranges.empty() || (repair_bytes <= 0) || (sc_size <= 0)) {
+  if ((static_cast<int>(helpers.size()) != mCode.HelperCount()) || ranges.empty() ||
+      (repair_bytes <= 0) || (sc_size <= 0)) {
     return false;
   }
 
@@ -274,11 +272,10 @@ ClayLayout::RepairOneStripe(eos::fst::RainGroup& blocks, unsigned int lost,
     size_t packed_off = 0;
 
     for (const auto& range : ranges) {
-      const uint64_t off = offset_local +
-                           static_cast<uint64_t>(range.index) *
-                           static_cast<uint64_t>(sc_size);
-      const uint64_t len = static_cast<uint64_t>(range.count) *
-                           static_cast<uint64_t>(sc_size);
+      const uint64_t off = offset_local + static_cast<uint64_t>(range.index) *
+                                              static_cast<uint64_t>(sc_size);
+      const uint64_t len =
+          static_cast<uint64_t>(range.count) * static_cast<uint64_t>(sc_size);
 
       if ((len == 0) || (len > static_cast<uint64_t>(UINT32_MAX)) ||
           (packed_off + len > static_cast<size_t>(repair_bytes))) {
@@ -300,15 +297,15 @@ ClayLayout::RepairOneStripe(eos::fst::RainGroup& blocks, unsigned int lost,
   bool failed = false;
 
   for (auto& read : reads) {
-    AsyncMetaHandler* phandler = static_cast<AsyncMetaHandler*>(
-                                   mStripe[read.physical_id]->fileGetAsyncHandler());
+    AsyncMetaHandler* phandler =
+        static_cast<AsyncMetaHandler*>(mStripe[read.physical_id]->fileGetAsyncHandler());
 
     if (phandler) {
       phandler->Reset();
     }
 
-    const int64_t nread = mStripe[read.physical_id]->fileReadVAsync(
-                            read.chunks, mTimeout);
+    const int64_t nread =
+        mStripe[read.physical_id]->fileReadVAsync(read.chunks, mTimeout);
 
     if (nread != static_cast<int64_t>(repair_bytes)) {
       eos_err("msg=\"clay repair readv failed\" physical_id=%u chunks=%u",
@@ -325,8 +322,8 @@ ClayLayout::RepairOneStripe(eos::fst::RainGroup& blocks, unsigned int lost,
       continue;
     }
 
-    AsyncMetaHandler* phandler = static_cast<AsyncMetaHandler*>(
-                                   mStripe[read.physical_id]->fileGetAsyncHandler());
+    AsyncMetaHandler* phandler =
+        static_cast<AsyncMetaHandler*>(mStripe[read.physical_id]->fileGetAsyncHandler());
 
     if (!phandler) {
       continue;
@@ -350,8 +347,8 @@ ClayLayout::RepairOneStripe(eos::fst::RainGroup& blocks, unsigned int lost,
     return false;
   }
 
-  if (mCode.Repair(static_cast<int>(lost), helpers, packed_ptrs.data(),
-                   blocks[lost](), chunk_size) != 0) {
+  if (mCode.Repair(static_cast<int>(lost), helpers, packed_ptrs.data(), blocks[lost](),
+                   chunk_size) != 0) {
     return false;
   }
 
@@ -368,9 +365,8 @@ ClayLayout::RepairOneStripe(eos::fst::RainGroup& blocks, unsigned int lost,
 // recovery, which has to inspect the whole group.
 //------------------------------------------------------------------------------
 bool
-ClayLayout::DecodeGroup(std::shared_ptr<eos::fst::RainGroup>& grp,
-                        uint64_t offset_local, uint64_t offset_group,
-                        XrdCl::ChunkList& grp_errs)
+ClayLayout::DecodeGroup(std::shared_ptr<eos::fst::RainGroup>& grp, uint64_t offset_local,
+                        uint64_t offset_group, XrdCl::ChunkList& grp_errs)
 {
   eos::fst::RainGroup& blocks = *grp;
   std::set<unsigned int> invalid_ids;
@@ -383,15 +379,15 @@ ClayLayout::DecodeGroup(std::shared_ptr<eos::fst::RainGroup>& grp,
       continue;
     }
 
-    AsyncMetaHandler* phandler = static_cast<AsyncMetaHandler*>(
-                                   mStripe[physical_id]->fileGetAsyncHandler());
+    AsyncMetaHandler* phandler =
+        static_cast<AsyncMetaHandler*>(mStripe[physical_id]->fileGetAsyncHandler());
 
     if (phandler) {
       phandler->Reset();
     }
 
     const int64_t nread = mStripe[physical_id]->fileReadPrefetch(
-                            offset_local, blocks[i](), mStripeWidth, mTimeout);
+        offset_local, blocks[i](), mStripeWidth, mTimeout);
 
     if (nread != static_cast<int64_t>(mStripeWidth)) {
       invalid_ids.insert(i);
@@ -405,8 +401,8 @@ ClayLayout::DecodeGroup(std::shared_ptr<eos::fst::RainGroup>& grp,
       continue;
     }
 
-    AsyncMetaHandler* phandler = static_cast<AsyncMetaHandler*>(
-                                   mStripe[physical_id]->fileGetAsyncHandler());
+    AsyncMetaHandler* phandler =
+        static_cast<AsyncMetaHandler*>(mStripe[physical_id]->fileGetAsyncHandler());
 
     if (!phandler) {
       continue;
@@ -434,8 +430,8 @@ ClayLayout::DecodeGroup(std::shared_ptr<eos::fst::RainGroup>& grp,
 
   if (invalid_ids.size() > mNbParityFiles) {
     eos_err("msg=\"more blocks corrupted than clay can repair\" parity=%u "
-            "corrupted=%u", mNbParityFiles,
-            static_cast<unsigned int>(invalid_ids.size()));
+            "corrupted=%u",
+            mNbParityFiles, static_cast<unsigned int>(invalid_ids.size()));
     return false;
   }
 
@@ -495,8 +491,8 @@ ClayLayout::RecoverPiecesInGroup(XrdCl::ChunkList& grp_errs)
       continue;
     }
 
-    const unsigned int stripe = static_cast<unsigned int>(
-                                  (chunk.offset - offset_group) / mStripeWidth);
+    const unsigned int stripe =
+        static_cast<unsigned int>((chunk.offset - offset_group) / mStripeWidth);
 
     if (stripe < mNbDataFiles) {
       invalid_ids.insert(stripe);
@@ -550,10 +546,8 @@ ClayLayout::Fallocate(XrdSfsFileOffset length)
 int
 ClayLayout::Fdeallocate(XrdSfsFileOffset fromOffset, XrdSfsFileOffset toOffset)
 {
-  int64_t from_size = ceil((1.0 * fromOffset) / mSizeGroup) * mStripeWidth +
-                      mSizeHeader;
-  int64_t to_size = ceil((1.0 * toOffset) / mSizeGroup) * mStripeWidth +
-                    mSizeHeader;
+  int64_t from_size = ceil((1.0 * fromOffset) / mSizeGroup) * mStripeWidth + mSizeHeader;
+  int64_t to_size = ceil((1.0 * toOffset) / mSizeGroup) * mStripeWidth + mSizeHeader;
   return mStripe[0]->fileFdeallocate(from_size, to_size);
 }
 
@@ -563,8 +557,8 @@ ClayLayout::Fdeallocate(XrdSfsFileOffset fromOffset, XrdSfsFileOffset toOffset)
 std::pair<int, uint64_t>
 ClayLayout::GetLocalOff(uint64_t global_off)
 {
-  uint64_t local_off = (global_off / mSizeLine) * mStripeWidth +
-                       (global_off % mStripeWidth);
+  uint64_t local_off =
+      (global_off / mSizeLine) * mStripeWidth + (global_off % mStripeWidth);
   int stripe_id = (global_off / mStripeWidth) % mNbDataFiles;
   return std::make_pair(stripe_id, local_off);
 }
@@ -576,8 +570,7 @@ uint64_t
 ClayLayout::GetGlobalOff(int stripe_id, uint64_t local_off)
 {
   return (local_off / mStripeWidth) * mSizeLine +
-         (static_cast<uint64_t>(stripe_id) * mStripeWidth) +
-         (local_off % mStripeWidth);
+         (static_cast<uint64_t>(stripe_id) * mStripeWidth) + (local_off % mStripeWidth);
 }
 
 //------------------------------------------------------------------------------
@@ -586,8 +579,8 @@ ClayLayout::GetGlobalOff(int stripe_id, uint64_t local_off)
 uint64_t
 ClayLayout::GetStripeTruncateOffset(uint64_t offset)
 {
-  return static_cast<uint64_t>(ceil((offset * 1.0) / mSizeGroup) *
-                               mStripeWidth + mSizeHeader);
+  return static_cast<uint64_t>(ceil((offset * 1.0) / mSizeGroup) * mStripeWidth +
+                               mSizeHeader);
 }
 
 EOSFSTNAMESPACE_END

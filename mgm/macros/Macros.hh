@@ -33,9 +33,9 @@
 #ifndef __EOSMGM_MACROS__HH__
 #define __EOSMGM_MACROS__HH__
 
-#include "mgm/stat/Stat.hh"
-#include "mgm/ofs/XrdMgmOfs.hh"
 #include "common/token/EosTok.hh"
+#include "mgm/ofs/XrdMgmOfs.hh"
+#include "mgm/stat/Stat.hh"
 
 USE_EOSMGMNAMESPACE
 

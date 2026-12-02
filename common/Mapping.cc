@@ -699,7 +699,7 @@ Mapping::IdMap(const XrdSecEntity* client, const char* env, const char* tident,
       // legacy zteos64 token or EOS JWT
       authz = vid.key;
       vid = VirtualIdentity::Nobody();
-    }  else {
+    } else {
       std::string maptident = "tident:\"grpc@";
       std::string wildcardmaptident = "tident:\"grpc@*\":uid";
       std::vector<std::string> vtident;
@@ -931,7 +931,7 @@ Mapping::IdMap(const XrdSecEntity* client, const char* env, const char* tident,
 
       int rc = 0;
       vid.token = eos_jwt ? std::shared_ptr<Token>(std::make_shared<JwtTok>())
-                  : std::shared_ptr<Token>(std::make_shared<EosTok>());
+                          : std::shared_ptr<Token>(std::make_shared<EosTok>());
 
       if ((rc = vid.token->Read(authz, key, eos::common::EosTok::sTokenGeneration,
                                 false))) {

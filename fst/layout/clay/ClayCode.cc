@@ -36,8 +36,7 @@
 
 EOSFSTNAMESPACE_BEGIN
 
-namespace
-{
+namespace {
 
 //------------------------------------------------------------------------------
 //! Vandermonde Reed-Solomon used as Clay's scalar MDS and pairwise code.
@@ -49,7 +48,10 @@ struct ScalarReedSol {
   int* matrix;
 
   ScalarReedSol(int data, int parity)
-    : k(data), m(parity), w(8), matrix(nullptr)
+      : k(data)
+      , m(parity)
+      , w(8)
+      , matrix(nullptr)
   {
     static std::mutex init_mu;
     std::lock_guard<std::mutex> lock(init_mu);
@@ -60,10 +62,7 @@ struct ScalarReedSol {
     }
   }
 
-  ~ScalarReedSol()
-  {
-    free(matrix);
-  }
+  ~ScalarReedSol() { free(matrix); }
 
   ScalarReedSol(const ScalarReedSol&) = delete;
   ScalarReedSol& operator=(const ScalarReedSol&) = delete;
@@ -71,8 +70,9 @@ struct ScalarReedSol {
   // known selects the inputs. decoded holds every shard pointer. Erased
   // shards are the decoded entries that are absent from known, and jerasure
   // writes them in place.
-  int Decode(const std::map<int, char*>& known,
-             const std::map<int, char*>& decoded, int size) const
+  int
+  Decode(const std::map<int, char*>& known, const std::map<int, char*>& decoded,
+         int size) const
   {
     std::vector<char*> data(k, nullptr);
     std::vector<char*> coding(m, nullptr);
@@ -102,12 +102,12 @@ struct ScalarReedSol {
     }
 
     erasures.push_back(-1);
-    return jerasure_matrix_decode(k, m, w, matrix, 1, erasures.data(),
-                                  data.data(), coding.data(), size);
+    return jerasure_matrix_decode(k, m, w, matrix, 1, erasures.data(), data.data(),
+                                  coding.data(), size);
   }
 };
 
-}  // namespace
+} // namespace
 
 struct ClayCode::ScalarMds : ScalarReedSol {
   using ScalarReedSol::ScalarReedSol;
@@ -131,8 +131,14 @@ ClayCode::Pow(int base, int exp)
 }
 
 ClayCode::ClayCode(Profile profile)
-  : profile_(profile), k_(0), m_(0), d_(0), q_(0), t_(0), nu_(0),
-    sub_chunk_no_(0)
+    : profile_(profile)
+    , k_(0)
+    , m_(0)
+    , d_(0)
+    , q_(0)
+    , t_(0)
+    , nu_(0)
+    , sub_chunk_no_(0)
 {
   // Clay15 is 15 data + 3 parity. d = 16 keeps the sub-chunk count a power
   // of two so it divides every EOS block size. d = 17 would split a block
@@ -187,8 +193,7 @@ ClayCode::~ClayCode() = default;
 int
 ClayCode::Prepare(int chunk_size) const
 {
-  if ((chunk_size <= 0) || (sub_chunk_no_ <= 0) ||
-      ((chunk_size % sub_chunk_no_) != 0)) {
+  if ((chunk_size <= 0) || (sub_chunk_no_ <= 0) || ((chunk_size % sub_chunk_no_) != 0)) {
     return -1;
   }
 
@@ -276,19 +281,17 @@ ClayCode::Decode(const std::set<int>& erased, char** chunks, int chunk_size)
 }
 
 int
-ClayCode::DecodeNodes(std::set<int>& erased, std::vector<char*>& nodes,
-                      int chunk_size)
+ClayCode::DecodeNodes(std::set<int>& erased, std::vector<char*>& nodes, int chunk_size)
 {
   std::vector<std::vector<char>> uncoupled(
-    static_cast<size_t>(q_ * t_),
-    std::vector<char>(static_cast<size_t>(chunk_size), 0));
+      static_cast<size_t>(q_ * t_),
+      std::vector<char>(static_cast<size_t>(chunk_size), 0));
   return DecodeLayered(erased, nodes, uncoupled, chunk_size);
 }
 
 int
 ClayCode::DecodeLayered(std::set<int>& erased, std::vector<char*>& nodes,
-                        std::vector<std::vector<char>>& uncoupled,
-                        int chunk_size)
+                        std::vector<std::vector<char>>& uncoupled, int chunk_size)
 {
   int num_erasures = static_cast<int>(erased.size());
 
@@ -336,13 +339,12 @@ ClayCode::DecodeLayered(std::set<int>& erased, std::vector<char*>& nodes,
 
         if (z_vec[static_cast<size_t>(y)] != x) {
           if (erased.count(node_sw) == 0) {
-            if (RecoverType1(nodes, x, y, z, z_vec.data(), uncoupled,
-                             sc_size) != 0) {
+            if (RecoverType1(nodes, x, y, z, z_vec.data(), uncoupled, sc_size) != 0) {
               return -1;
             }
           } else if (z_vec[static_cast<size_t>(y)] < x) {
-            if (CoupledFromUncoupled(nodes, x, y, z, z_vec.data(), uncoupled,
-                                     sc_size) != 0) {
+            if (CoupledFromUncoupled(nodes, x, y, z, z_vec.data(), uncoupled, sc_size) !=
+                0) {
               return -1;
             }
           }
@@ -360,8 +362,7 @@ ClayCode::DecodeLayered(std::set<int>& erased, std::vector<char*>& nodes,
 }
 
 int
-ClayCode::DecodeErasures(const std::set<int>& erased, int z,
-                         std::vector<char*>& nodes,
+ClayCode::DecodeErasures(const std::set<int>& erased, int z, std::vector<char*>& nodes,
                          std::vector<std::vector<char>>& uncoupled, int sc_size)
 {
   std::vector<int> z_vec(static_cast<size_t>(t_), 0);
@@ -379,18 +380,15 @@ ClayCode::DecodeErasures(const std::set<int>& erased, int z,
       const int zx = z_vec[static_cast<size_t>(y)];
 
       if (zx < x) {
-        if (UncoupledFromCoupled(nodes, x, y, z, z_vec.data(), uncoupled,
-                                 sc_size) != 0) {
+        if (UncoupledFromCoupled(nodes, x, y, z, z_vec.data(), uncoupled, sc_size) != 0) {
           return -1;
         }
       } else if (zx == x) {
         const size_t off = static_cast<size_t>(z) * static_cast<size_t>(sc_size);
         memcpy(uncoupled[static_cast<size_t>(node_xy)].data() + off,
-               nodes[static_cast<size_t>(node_xy)] + off,
-               static_cast<size_t>(sc_size));
+               nodes[static_cast<size_t>(node_xy)] + off, static_cast<size_t>(sc_size));
       } else if (erased.count(node_sw) != 0) {
-        if (UncoupledFromCoupled(nodes, x, y, z, z_vec.data(), uncoupled,
-                                 sc_size) != 0) {
+        if (UncoupledFromCoupled(nodes, x, y, z, z_vec.data(), uncoupled, sc_size) != 0) {
           return -1;
         }
       }
@@ -402,8 +400,7 @@ ClayCode::DecodeErasures(const std::set<int>& erased, int z,
 
 int
 ClayCode::DecodeUncoupled(const std::set<int>& erased, int z,
-                          std::vector<std::vector<char>>& uncoupled,
-                          int sc_size)
+                          std::vector<std::vector<char>>& uncoupled, int sc_size)
 {
   std::map<int, char*> known;
   std::map<int, char*> all;
@@ -426,8 +423,7 @@ ClayCode::DecodeUncoupled(const std::set<int>& erased, int z,
 }
 
 void
-ClayCode::SetPlaneOrder(std::vector<int>& order,
-                        const std::set<int>& erased) const
+ClayCode::SetPlaneOrder(std::vector<int>& order, const std::set<int>& erased) const
 {
   std::vector<int> z_vec(static_cast<size_t>(t_), 0);
 
@@ -444,9 +440,8 @@ ClayCode::SetPlaneOrder(std::vector<int>& order,
 }
 
 int
-ClayCode::RecoverType1(std::vector<char*>& nodes, int x, int y, int z,
-                       const int* z_vec, std::vector<std::vector<char>>& uncoupled,
-                       int sc_size)
+ClayCode::RecoverType1(std::vector<char*>& nodes, int x, int y, int z, const int* z_vec,
+                       std::vector<std::vector<char>>& uncoupled, int sc_size)
 {
   const int node_xy = y * q_ + x;
   const int node_sw = y * q_ + z_vec[y];
@@ -485,8 +480,7 @@ ClayCode::RecoverType1(std::vector<char*>& nodes, int x, int y, int z,
 int
 ClayCode::CoupledFromUncoupled(std::vector<char*>& nodes, int x, int y, int z,
                                const int* z_vec,
-                               std::vector<std::vector<char>>& uncoupled,
-                               int sc_size)
+                               std::vector<std::vector<char>>& uncoupled, int sc_size)
 {
   if (z_vec[y] >= x) {
     return -1;
@@ -516,8 +510,7 @@ ClayCode::CoupledFromUncoupled(std::vector<char*>& nodes, int x, int y, int z,
 int
 ClayCode::UncoupledFromCoupled(std::vector<char*>& nodes, int x, int y, int z,
                                const int* z_vec,
-                               std::vector<std::vector<char>>& uncoupled,
-                               int sc_size)
+                               std::vector<std::vector<char>>& uncoupled, int sc_size)
 {
   const int node_xy = y * q_ + x;
   const int node_sw = y * q_ + z_vec[y];
@@ -661,8 +654,8 @@ ClayCode::RepairHelpers(int lost) const
     }
   }
 
-  for (int chunk = 0; (chunk < k_ + m_) &&
-       (static_cast<int>(helpers.size()) < d_); ++chunk) {
+  for (int chunk = 0; (chunk < k_ + m_) && (static_cast<int>(helpers.size()) < d_);
+       ++chunk) {
     if (chunk == lost) {
       continue;
     }
@@ -688,21 +681,18 @@ int
 ClayCode::Repair(int lost, const std::vector<int>& helpers, char** helper_data,
                  char* recovered, int chunk_size)
 {
-  if ((recovered == nullptr) || (helper_data == nullptr) ||
-      (Prepare(chunk_size) < 0)) {
+  if ((recovered == nullptr) || (helper_data == nullptr) || (Prepare(chunk_size) < 0)) {
     return -1;
   }
 
-  if ((lost < 0) || (lost >= k_ + m_) ||
-      (static_cast<int>(helpers.size()) != d_)) {
+  if ((lost < 0) || (lost >= k_ + m_) || (static_cast<int>(helpers.size()) != d_)) {
     return -1;
   }
 
   const int repair_bytes = RepairBytes(chunk_size);
   const int expect = RepairSubchunkCount(lost);
 
-  if ((repair_bytes <= 0) || (expect <= 0) ||
-      ((repair_bytes % expect) != 0)) {
+  if ((repair_bytes <= 0) || (expect <= 0) || ((repair_bytes % expect) != 0)) {
     return -1;
   }
 
@@ -749,17 +739,15 @@ ClayCode::Repair(int lost, const std::vector<int>& helpers, char** helper_data,
   recovered_nodes[lost_node] = recovered;
   const std::vector<Range> ranges = RepairRangesNode(lost_node);
   std::vector<std::vector<char>> uncoupled(
-    static_cast<size_t>(q_ * t_),
-    std::vector<char>(static_cast<size_t>(chunk_size), 0));
+      static_cast<size_t>(q_ * t_),
+      std::vector<char>(static_cast<size_t>(chunk_size), 0));
 
-  if ((static_cast<int>(helper_nodes.size()) +
-       static_cast<int>(aloof.size()) +
+  if ((static_cast<int>(helper_nodes.size()) + static_cast<int>(aloof.size()) +
        static_cast<int>(recovered_nodes.size())) != (q_ * t_)) {
     return -1;
   }
 
-  return RepairOne(recovered_nodes, aloof, helper_nodes, repair_bytes, ranges,
-                   uncoupled);
+  return RepairOne(recovered_nodes, aloof, helper_nodes, repair_bytes, ranges, uncoupled);
 }
 
 int
@@ -854,8 +842,7 @@ ClayCode::RepairOne(std::map<int, char*>& recovered, const std::set<int>& aloof,
             return -1;
           }
 
-          const int z_sw = z + (x - z_vec[static_cast<size_t>(y)]) *
-                           Pow(q_, t_ - 1 - y);
+          const int z_sw = z + (x - z_vec[static_cast<size_t>(y)]) * Pow(q_, t_ - 1 - y);
           const int node_sw = y * q_ + z_vec[static_cast<size_t>(y)];
           int i0 = 0;
           int i1 = 1;
@@ -934,8 +921,8 @@ ClayCode::RepairOne(std::map<int, char*>& recovered, const std::set<int>& aloof,
             std::map<int, char*> decoded;
             known[i0] = helpers[node_xy] +
                         static_cast<size_t>(z_at->second) * static_cast<size_t>(sc_size);
-            known[i1] = helpers[node_sw] +
-                        static_cast<size_t>(zsw_at->second) * static_cast<size_t>(sc_size);
+            known[i1] = helpers[node_sw] + static_cast<size_t>(zsw_at->second) *
+                                               static_cast<size_t>(sc_size);
             decoded[i0] = known[i0];
             decoded[i1] = known[i1];
             decoded[i2] = uncoupled[static_cast<size_t>(node_xy)].data() +
@@ -963,9 +950,9 @@ ClayCode::RepairOne(std::map<int, char*>& recovered, const std::set<int>& aloof,
             }
           } else {
             memcpy(uncoupled[static_cast<size_t>(node_xy)].data() +
-                   static_cast<size_t>(z) * static_cast<size_t>(sc_size),
+                       static_cast<size_t>(z) * static_cast<size_t>(sc_size),
                    helpers[node_xy] +
-                   static_cast<size_t>(z_at->second) * static_cast<size_t>(sc_size),
+                       static_cast<size_t>(z_at->second) * static_cast<size_t>(sc_size),
                    static_cast<size_t>(sc_size));
           }
         }
@@ -979,8 +966,7 @@ ClayCode::RepairOne(std::map<int, char*>& recovered, const std::set<int>& aloof,
         const int x = i % q_;
         const int y = i / q_;
         const int node_sw = y * q_ + z_vec[static_cast<size_t>(y)];
-        const int z_sw = z + (x - z_vec[static_cast<size_t>(y)]) *
-                         Pow(q_, t_ - 1 - y);
+        const int z_sw = z + (x - z_vec[static_cast<size_t>(y)]) * Pow(q_, t_ - 1 - y);
 
         if (aloof.count(i) != 0) {
           continue;
@@ -989,7 +975,7 @@ ClayCode::RepairOne(std::map<int, char*>& recovered, const std::set<int>& aloof,
         if (x == z_vec[static_cast<size_t>(y)]) {
           memcpy(recovered[i] + static_cast<size_t>(z) * static_cast<size_t>(sc_size),
                  uncoupled[static_cast<size_t>(i)].data() +
-                 static_cast<size_t>(z) * static_cast<size_t>(sc_size),
+                     static_cast<size_t>(z) * static_cast<size_t>(sc_size),
                  static_cast<size_t>(sc_size));
           continue;
         }
@@ -1019,13 +1005,13 @@ ClayCode::RepairOne(std::map<int, char*>& recovered, const std::set<int>& aloof,
 
         std::map<int, char*> known;
         std::map<int, char*> decoded;
-        known[i0] = helpers[i] +
-                    static_cast<size_t>(z_at->second) * static_cast<size_t>(sc_size);
+        known[i0] =
+            helpers[i] + static_cast<size_t>(z_at->second) * static_cast<size_t>(sc_size);
         known[i2] = uncoupled[static_cast<size_t>(i)].data() +
                     static_cast<size_t>(z) * static_cast<size_t>(sc_size);
         decoded[i0] = known[i0];
-        decoded[i1] = recovered[node_sw] +
-                      static_cast<size_t>(z_sw) * static_cast<size_t>(sc_size);
+        decoded[i1] =
+            recovered[node_sw] + static_cast<size_t>(z_sw) * static_cast<size_t>(sc_size);
         decoded[i2] = known[i2];
         decoded[i3] = scratch.data();
 

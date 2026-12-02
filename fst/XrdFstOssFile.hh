@@ -25,8 +25,8 @@
 #ifndef __EOSFST_FSTOSSFILE_HH__
 #define __EOSFST_FSTOSSFILE_HH__
 
-#include "fst/Namespace.hh"
 #include "common/Logging.hh"
+#include "fst/Namespace.hh"
 #include <XrdOss/XrdOss.hh>
 #include <cstdint>
 #include <map>
@@ -180,9 +180,9 @@ private:
   XrdSysRWLock* mRWLockXs; ///< rw lock for the block xs
   CheckSum* mBlockXs; ///< block xs object
   int fdDirect; ///< fd for direct IO
-  bool mCompress = false; ///< layout bit 31: this file should be compressed
-  bool mConverted = false; ///< on-disk image is already slot-compressed
-  std::uint64_t mBlockSize = 0; ///< logical compression block
+  bool mCompress = false;         ///< layout bit 31: this file should be compressed
+  bool mConverted = false;        ///< on-disk image is already slot-compressed
+  std::uint64_t mBlockSize = 0;   ///< logical compression block
   std::uint64_t mLogicalSize = 0; ///< uncompressed size of a converted file
 
   //--------------------------------------------------------------------------

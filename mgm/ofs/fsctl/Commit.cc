@@ -38,11 +38,10 @@
 #include "proto/Audit.pb.h"
 
 #include <XrdOuc/XrdOucEnv.hh>
-#include <openssl/sha.h>
 #include <exception>
+#include <openssl/sha.h>
 #include <stdexcept>
 #include <string>
-
 
 //----------------------------------------------------------------------------
 // Commit a replica
@@ -369,7 +368,8 @@ XrdMgmOfs::Commit(const char* path,
           fmd->setCPotential(static_cast<uint32_t>(potential));
         } catch (const std::exception& e) {
           eos_thread_err("msg=\"invalid compression potential\" cpotential=%s "
-                         "err=%s", cgi["cpotential"].c_str(), e.what());
+                         "err=%s",
+                         cgi["cpotential"].c_str(), e.what());
         }
       }
 
@@ -648,7 +648,8 @@ XrdMgmOfs::Commit(const char* path,
           fmd->setCPotential(static_cast<uint32_t>(potential));
         } catch (const std::exception& e) {
           eos_thread_err("msg=\"invalid compression potential\" cpotential=%s "
-                         "err=%s", cgi["cpotential"].c_str(), e.what());
+                         "err=%s",
+                         cgi["cpotential"].c_str(), e.what());
           return Emsg(epname, error, EINVAL, "commit compression potential", "");
         }
       }
@@ -693,13 +694,14 @@ XrdMgmOfs::Commit(const char* path,
       }
 
       if (cgi["csize"].length()) {
-        eos_info("msg=\"committed compressed size\" fid=%08llx csize=%s",
-                 fid, cgi["csize"].c_str());
+        eos_info("msg=\"committed compressed size\" fid=%08llx csize=%s", fid,
+                 cgi["csize"].c_str());
       }
 
       if (cgi["cpotential"].length()) {
         eos_info("msg=\"committed compression potential\" fid=%08llx "
-                 "cpotential=%s", fid, cgi["cpotential"].c_str());
+                 "cpotential=%s",
+                 fid, cgi["cpotential"].c_str());
       }
 
       if (cgi["altxs"].length() || cgi["altxs_delete"].length()) {

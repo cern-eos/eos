@@ -22,18 +22,18 @@
  ************************************************************************/
 
 #include "TokenCmd.hh"
+#include "common/Definitions.hh"
+#include "common/Path.hh"
+#include "common/token/EosTok.hh"
+#include "common/token/JwtTok.hh"
+#include "mgm/access/Access.hh"
+#include "mgm/macros/Macros.hh"
 #include "mgm/ofs/XrdMgmOfs.hh"
 #include "mgm/ofs/XrdMgmOfsDirectory.hh"
 #include "mgm/quota/Quota.hh"
 #include "mgm/recycle/Recycle.hh"
-#include "mgm/macros/Macros.hh"
-#include "mgm/access/Access.hh"
-#include "common/Path.hh"
-#include "common/Definitions.hh"
-#include "common/token/EosTok.hh"
-#include "common/token/JwtTok.hh"
-#include "namespace/interface/IView.hh"
 #include "namespace/interface/IFileMD.hh"
+#include "namespace/interface/IView.hh"
 
 EOSMGMNAMESPACE_BEGIN
 
@@ -264,10 +264,9 @@ eos::mgm::TokenCmd::ProcessRequest() noexcept
   eos::common::EosTok legacy;
   eos::common::JwtTok jwt;
   const bool use_jwt = token.vtoken().empty()
-                       ? token.jwt()
-                       : eos::common::JwtTok::IsEosJwt(token.vtoken());
-  ::Token* cred = use_jwt ? static_cast<::Token*>(&jwt)
-                  : static_cast<::Token*>(&legacy);
+                           ? token.jwt()
+                           : eos::common::JwtTok::IsEosJwt(token.vtoken());
+  ::Token* cred = use_jwt ? static_cast<::Token*>(&jwt) : static_cast<::Token*>(&legacy);
   eos::common::SymKey* symkey = eos::common::gSymKeyStore.GetCurrentKey();
   std::string key = symkey ? symkey->GetKey64() : "0123456789defaultkey";
 
@@ -336,11 +335,11 @@ eos::mgm::TokenCmd::ProcessRequest() noexcept
 
           if (Access::gAllowedTokens.size()) {
             outStream << std::endl;
-            outStream <<
-                      "warning: the token will not be usuable without approval of an administrator!"
+            outStream << "warning: the token will not be usuable without approval of an "
+                         "administrator!"
                       << std::endl;
-            outStream << "         ask for token approval of voucher:id=" << voucherid <<
-                      std::endl;
+            outStream << "         ask for token approval of voucher:id=" << voucherid
+                      << std::endl;
           }
         }
         std::string token_path;
@@ -354,14 +353,10 @@ eos::mgm::TokenCmd::ProcessRequest() noexcept
           // the encoded wire token from `Write(key)`.
           eos_info("msg=\"created token\" format=%s voucher=%s path=%s owner=%s "
                    "group=%s perm=%s expires=%lu store=%s",
-                   use_jwt ? "jwt" : "eos",
-                   cred->Voucher().c_str(),
-                   cred->Path().c_str(),
-                   cred->Owner().c_str(),
-                   cred->Group().c_str(),
+                   use_jwt ? "jwt" : "eos", cred->Voucher().c_str(), cred->Path().c_str(),
+                   cred->Owner().c_str(), cred->Group().c_str(),
                    cred->Permission().c_str(),
-                   static_cast<unsigned long>(cred->Expires()),
-                   token_path.c_str());
+                   static_cast<unsigned long>(cred->Expires()), token_path.c_str());
         }
       }
     }
@@ -379,13 +374,11 @@ eos::mgm::TokenCmd::ProcessRequest() noexcept
     //      that restricts the token to some remote client.
     // -------------------------------------------------------------------
     if (!(ret_c = cred->Read(token.vtoken(), key,
-                              eos::common::EosTok::sTokenGeneration.load(),
-                              false))) {
+                             eos::common::EosTok::sTokenGeneration.load(), false))) {
       const bool privileged = (mVid.sudoer || mVid.HasUid(0) || (mVid.uid == 0));
-      int origin_rc =
-          (privileged ? 0
-                      : cred->VerifyOrigin(mVid.host, mVid.uid_string,
-                                           std::string(mVid.prot.c_str())));
+      int origin_rc = (privileged ? 0
+                                  : cred->VerifyOrigin(mVid.host, mVid.uid_string,
+                                                       std::string(mVid.prot.c_str())));
 
       if (origin_rc == -EBADE) {
         errStream << "error: one or several origin regexp's are invalid"

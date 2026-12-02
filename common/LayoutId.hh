@@ -24,14 +24,14 @@
 
 #ifndef __EOSCOMMON_LAYOUTID__HH__
 #define __EOSCOMMON_LAYOUTID__HH__
+#include "StringConversion.hh"
 #include "common/Namespace.hh"
+#include <XrdCl/XrdClFileSystem.hh>
 #include <XrdOuc/XrdOucEnv.hh>
 #include <XrdOuc/XrdOucString.hh>
 #include <XrdSfs/XrdSfsInterface.hh>
-#include <XrdCl/XrdClFileSystem.hh>
-#include "StringConversion.hh"
-#include <fcntl.h>
 #include <cstdio>
+#include <fcntl.h>
 #include <string>
 
 EOSCOMMONNAMESPACE_BEGIN
@@ -92,7 +92,6 @@ public:
     kClay10 = 0x7, ///< 10 data + 2 parity Clay code
     kClay15 = 0x8, ///< 15 data + 3 parity Clay code
   };
-
 
   //--------------------------------------------------------------------------
   //! Definition of IO types
@@ -807,11 +806,11 @@ public:
                      (GetStripeNumber(layout) + 1 - GetRedundancyStripeNumber(
                         layout))) + GetExcessStripeNumber(layout));
 
-    if ((GetLayoutType(layout) == kClay10) ||
-        (GetLayoutType(layout) == kClay15))
+    if ((GetLayoutType(layout) == kClay10) || (GetLayoutType(layout) == kClay15)) {
       return 1.0 * (((1.0 * (GetStripeNumber(layout) + 1)) /
-                     (GetStripeNumber(layout) + 1 - GetRedundancyStripeNumber(
-                        layout))) + GetExcessStripeNumber(layout));
+                     (GetStripeNumber(layout) + 1 - GetRedundancyStripeNumber(layout))) +
+                    GetExcessStripeNumber(layout));
+    }
 
     return 1.0;
   }
@@ -1512,7 +1511,8 @@ public:
   //----------------------------------------------------------------------------
   //! Print a layout human readable
   //----------------------------------------------------------------------------
-  static std::string PrintLayoutString(unsigned long layout)
+  static std::string
+  PrintLayoutString(unsigned long layout)
   {
     std::string dump;
     dump = GetLayoutTypeString(layout);

@@ -354,8 +354,8 @@ ProcCommand::FileInfo(const char* path)
 
             if (fmd_copy->getCSize()) {
               out << "csize:  " << fmd_copy->getCSize() << std::endl;
-              const std::string ratio = LayoutId::CompressionRatio(
-                                          fmd_copy->getSize(), fmd_copy->getCSize());
+              const std::string ratio =
+                  LayoutId::CompressionRatio(fmd_copy->getSize(), fmd_copy->getCSize());
 
               if (!ratio.empty()) {
                 out << "ratio:  " << ratio << std::endl;
@@ -417,8 +417,8 @@ ProcCommand::FileInfo(const char* path)
             out << "  Size: " << fmd_copy->getSize() << std::endl;
 
             if (fmd_copy->getCSize()) {
-              const std::string ratio = LayoutId::CompressionRatio(
-                                          fmd_copy->getSize(), fmd_copy->getCSize());
+              const std::string ratio =
+                  LayoutId::CompressionRatio(fmd_copy->getSize(), fmd_copy->getCSize());
               out << " CSize: " << fmd_copy->getCSize();
 
               if (!ratio.empty()) {
@@ -447,17 +447,13 @@ ProcCommand::FileInfo(const char* path)
                 << " Birth: " << eos::common::Timing::ltime(filebtime)
                 << " Timestamp: " << eos::common::Timing::TimespecToString(btime)
                 << std::endl
-                << "  CUid: " << fmd_copy->getCUid()
-                << " CGid: " << fmd_copy->getCGid()
-                << " Fxid: " << hex_fid
-                << " Fid: " << fmd_copy->getId()
-                << " Pid: " << fmd_copy->getContainerId()
-                << " Pxid: " << hex_pid
+                << "  CUid: " << fmd_copy->getCUid() << " CGid: " << fmd_copy->getCGid()
+                << " Fxid: " << hex_fid << " Fid: " << fmd_copy->getId()
+                << " Pid: " << fmd_copy->getContainerId() << " Pxid: " << hex_pid
                 << std::endl
                 << " ETAGs: " << etag << std::endl
-                << "XStype: " << std::left << std::setw(9) << LayoutId::GetChecksumString(
-                  fmd_copy->getLayoutId())
-                << "XS: " << xs
+                << "XStype: " << std::left << std::setw(9)
+                << LayoutId::GetChecksumString(fmd_copy->getLayoutId()) << "XS: " << xs
                 << std::endl;
             auto altchecksums = fmd_copy->getAltXs();
 
@@ -508,13 +504,12 @@ ProcCommand::FileInfo(const char* path)
               xs = "0";
             }
 
-            out << "keylength.file=" << spath.length()
-                << " file=" << spath
+            out << "keylength.file=" << spath.length() << " file=" << spath
                 << " size=" << fmd_copy->getSize();
 
             if (fmd_copy->getCSize()) {
-              const std::string ratio = LayoutId::CompressionRatio(
-                                          fmd_copy->getSize(), fmd_copy->getCSize());
+              const std::string ratio =
+                  LayoutId::CompressionRatio(fmd_copy->getSize(), fmd_copy->getCSize());
               out << " csize=" << fmd_copy->getCSize();
 
               if (!ratio.empty()) {
@@ -976,9 +971,9 @@ ProcCommand::FileJSON(uint64_t fid, Json::Value* ret_json)
     json["size"] = (Json::Value::UInt64) fmd_copy->getSize();
 
     if (fmd_copy->getCSize()) {
-      json["csize"] = (Json::Value::UInt64) fmd_copy->getCSize();
-      const std::string ratio = LayoutId::CompressionRatio(fmd_copy->getSize(),
-                                fmd_copy->getCSize());
+      json["csize"] = (Json::Value::UInt64)fmd_copy->getCSize();
+      const std::string ratio =
+          LayoutId::CompressionRatio(fmd_copy->getSize(), fmd_copy->getCSize());
 
       if (!ratio.empty()) {
         json["ratio"] = ratio;
@@ -987,10 +982,10 @@ ProcCommand::FileJSON(uint64_t fid, Json::Value* ret_json)
 
     json["cpotential"] = fmd_copy->getCPotential();
 
-    json["total-rbytes"] = (Json::Value::UInt64) fmd_copy->getTotalRBytes();
-    json["total-rbc"] = (Json::Value::UInt64) fmd_copy->getTotalRbc();
-    json["total-ubytes"] = (Json::Value::UInt64) fmd_copy->getTotalUBytes();
-    json["total-ubc"] = (Json::Value::UInt64) fmd_copy->getTotalUbc();
+    json["total-rbytes"] = (Json::Value::UInt64)fmd_copy->getTotalRBytes();
+    json["total-rbc"] = (Json::Value::UInt64)fmd_copy->getTotalRbc();
+    json["total-ubytes"] = (Json::Value::UInt64)fmd_copy->getTotalUBytes();
+    json["total-ubc"] = (Json::Value::UInt64)fmd_copy->getTotalUbc();
     json["uid"] = fmd_copy->getCUid();
     json["gid"] = fmd_copy->getCGid();
     json["mode"] = fmd_copy->getFlags();

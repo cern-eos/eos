@@ -105,7 +105,8 @@ XrdMgmOfs::_access(const char* path, int mode, XrdOucErrInfo& error,
         try {
           // Do not lock the file when calling getUri()!
           uri = gOFS->eosView->getUri(fh.get());
-          // No need to explicitely lock the file as there is only one operation related to it.
+          // No need to explicitely lock the file as there is only one operation related
+          // to it.
           fattrmap = fh->getAttributes();
         } catch (eos::MDException& e) {
           // Removed meanwhile, e.g. replaced by a rename: as a not existing file

@@ -116,6 +116,7 @@ public:
   //! (/zteos64:... or /<eos-jwt>).
   //----------------------------------------------------------------------------
   static bool IsEosTokenPath(const char* path);
+
 private:
 
   int Match(const std::string& input, const std::string& match);

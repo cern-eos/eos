@@ -16,22 +16,22 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.*
  ************************************************************************/
 
-#include <algorithm>
-#include <sstream>
-#include <chrono>
-#include <limits>
+#include "namespace/ns_quarkdb/FileMD.hh"
 #include "common/Logging.hh"
 #include "common/StacktraceHere.hh"
 #include "common/StringConversion.hh"
-#include "namespace/ns_quarkdb/FileMD.hh"
-#include "namespace/ns_quarkdb/persistency/Serialization.hh"
-#include "namespace/interface/IContainerMD.hh"
-#include "namespace/interface/IFileMDSvc.hh"
-#include "namespace/utils/DataHelper.hh"
-#include "namespace/utils/Checksum.hh"
 #include "google/protobuf/io/zero_copy_stream_impl.h"
 #include "google/protobuf/io/zero_copy_stream_impl_lite.h"
+#include "namespace/interface/IContainerMD.hh"
+#include "namespace/interface/IFileMDSvc.hh"
+#include "namespace/ns_quarkdb/persistency/Serialization.hh"
+#include "namespace/utils/Checksum.hh"
+#include "namespace/utils/DataHelper.hh"
+#include <algorithm>
+#include <chrono>
+#include <limits>
 #include <optional>
+#include <sstream>
 
 #define DBG(message) std::cerr << __FILE__ << ":" << __LINE__ << " -- " << #message << " = " << message << std::endl
 
@@ -253,18 +253,13 @@ QuarkFileMD::getEnv(std::string& env, bool escapeAnd)
     ctime_t mtime;
     (void)getCTimeNoLock(ctime);
     (void)getMTimeNoLock(mtime);
-    oss << "name=" << saveName << "&id=" << mFile.id()
-        << "&ctime=" << ctime.tv_sec << "&ctime_ns=" << ctime.tv_nsec
-        << "&mtime=" << mtime.tv_sec << "&mtime_ns=" << mtime.tv_nsec
-        << "&size=" << mFile.size()
-        << "&csize=" << mFile.csize()
-        << "&cpotential=" << mFile.cpotential()
-        << "&total-rbytes=" << mFile.total_rbytes()
-        << "&total-rbc=" << mFile.total_rbc()
-        << "&total-ubytes=" << mFile.total_ubytes()
-        << "&total-ubc=" << mFile.total_ubc()
-        << "&cid=" << mFile.cont_id()
-        << "&uid=" << mFile.uid() << "&gid=" << mFile.gid()
+    oss << "name=" << saveName << "&id=" << mFile.id() << "&ctime=" << ctime.tv_sec
+        << "&ctime_ns=" << ctime.tv_nsec << "&mtime=" << mtime.tv_sec
+        << "&mtime_ns=" << mtime.tv_nsec << "&size=" << mFile.size()
+        << "&csize=" << mFile.csize() << "&cpotential=" << mFile.cpotential()
+        << "&total-rbytes=" << mFile.total_rbytes() << "&total-rbc=" << mFile.total_rbc()
+        << "&total-ubytes=" << mFile.total_ubytes() << "&total-ubc=" << mFile.total_ubc()
+        << "&cid=" << mFile.cont_id() << "&uid=" << mFile.uid() << "&gid=" << mFile.gid()
         << "&lid=" << mFile.layout_id() << "&flags=" << mFile.flags()
         << "&link=" << mFile.link_name();
     env += oss.str();
@@ -385,9 +380,7 @@ QuarkFileMD::setSize(uint64_t size)
 void
 QuarkFileMD::setCSize(uint64_t size)
 {
-  runWriteOp([this, size]() {
-    mFile.set_csize(size);
-  });
+  runWriteOp([this, size]() { mFile.set_csize(size); });
 }
 
 //------------------------------------------------------------------------------
@@ -396,9 +389,7 @@ QuarkFileMD::setCSize(uint64_t size)
 void
 QuarkFileMD::setCPotential(uint32_t potential)
 {
-  runWriteOp([this, potential]() {
-    mFile.set_cpotential(potential);
-  });
+  runWriteOp([this, potential]() { mFile.set_cpotential(potential); });
 }
 
 //------------------------------------------------------------------------------
@@ -417,9 +408,7 @@ SaturatingAdd(uint64_t current, uint64_t bytes)
 uint64_t
 QuarkFileMD::getTotalRBytes() const
 {
-  return runReadOp([this]() {
-    return mFile.total_rbytes();
-  });
+  return runReadOp([this]() { return mFile.total_rbytes(); });
 }
 
 //------------------------------------------------------------------------------
@@ -444,9 +433,7 @@ QuarkFileMD::addTotalRBytes(uint64_t bytes)
 uint64_t
 QuarkFileMD::getTotalRbc() const
 {
-  return runReadOp([this]() {
-    return mFile.total_rbc();
-  });
+  return runReadOp([this]() { return mFile.total_rbc(); });
 }
 
 //------------------------------------------------------------------------------
@@ -455,9 +442,7 @@ QuarkFileMD::getTotalRbc() const
 uint64_t
 QuarkFileMD::getTotalUBytes() const
 {
-  return runReadOp([this]() {
-    return mFile.total_ubytes();
-  });
+  return runReadOp([this]() { return mFile.total_ubytes(); });
 }
 
 //------------------------------------------------------------------------------
@@ -482,9 +467,7 @@ QuarkFileMD::addTotalUBytes(uint64_t bytes)
 uint64_t
 QuarkFileMD::getTotalUbc() const
 {
-  return runReadOp([this]() {
-    return mFile.total_ubc();
-  });
+  return runReadOp([this]() { return mFile.total_ubc(); });
 }
 
 //------------------------------------------------------------------------------
