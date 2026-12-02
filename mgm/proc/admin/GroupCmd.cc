@@ -27,6 +27,8 @@
 #include "mgm/fsview/FsView.hh"
 #include "mgm/geotreeengine/GeoTreeEngine.hh"
 
+#include "mgm/config/IConfigEngine.hh"
+
 EOSMGMNAMESPACE_BEGIN
 
 static constexpr auto GEOTAG_KEY = "stat.geotag";
@@ -185,6 +187,15 @@ GroupCmd::RmSubcmd(const eos::console::GroupProto_RmProto& rm,
     return;
   } else {
     if (FsView::gFsView.UnRegisterGroup(rm.group().c_str())) {
+      // Drop the persisted keys of the group. Saving the configuration does
+      // IO, so not under the view lock.
+      lock.Release();
+
+      if (gOFS->mConfigEngine) {
+        gOFS->mConfigEngine->DropConfigValueByMatch(
+            "global", (groupLocator.getConfigQueue() + "#").c_str());
+      }
+
       reply.set_std_out(("success: removed group '" + rm.group() + "'").c_str());
       reply.set_retc(0);
     } else {
