@@ -1538,6 +1538,19 @@ void SpaceCmd::RmSubcmd(const eos::console::SpaceProto_RmProto& rm,
     reply.set_retc(EIO);
   } else {
     if (FsView::gFsView.UnRegisterSpace(rm.mgmspace().c_str())) {
+      // Drop the persisted keys of the space and of its groups <space>.<n>.
+      // Saving the configuration does IO, so not under the view lock.
+      lock.Release();
+
+      if (gOFS->mConfigEngine) {
+        gOFS->mConfigEngine->DropConfigValueByMatch(
+            "global", (spaceLocator.getConfigQueue() + "#").c_str());
+        gOFS->mConfigEngine->DropConfigValueByMatch(
+            "global", common::SharedHashLocator::makeForGroup(rm.mgmspace() + ".")
+                          .getConfigQueue()
+                          .c_str());
+      }
+
       reply.set_std_out("success: removed space '" + rm.mgmspace() + "'");
     } else {
       reply.set_std_err("error: unable to unregister space '" + rm.mgmspace() + "'");
