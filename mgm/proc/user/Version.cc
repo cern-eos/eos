@@ -39,7 +39,7 @@ ProcCommand::Version()
   eos_info("version");
   XrdOucString option = pOpaque->Get("mgm.option");
 
-  if ((option.find("m") != STR_NPOS) || mJsonFormat) {
+  if (option.find("m") != STR_NPOS) {
     // Get XrdVersion information from existing installation
     std::string XrdVersion = XrdVERSIONINFOVAR(XrdgetProtocol).vStr;
     // Parse XrdVersion [ has format: component vNumber ]
