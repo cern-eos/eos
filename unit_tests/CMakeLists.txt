@@ -185,6 +185,7 @@ set(COMMON_UT_SRCS
   common/BufferManagerTests.cc
   common/ConcurrentQueueTests.cc
   common/ContainerUtilsTests.cc
+  common/ShellExecutorTests.cc
   common/ObserverMgrTests.cc
   common/ConfigStoreTests.cc
   common/async/OpaqueFutureTests.cc

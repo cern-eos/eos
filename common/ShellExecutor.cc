@@ -147,6 +147,18 @@ ShellExecutor::run_child() const
   close(outfd[1]);
   // close the 'read-end' of output pipe on child side
   close(infd[0]);
+
+  // Drop the signal handlers inherited from the parent (e.g. a daemon shutdown
+  // handler) the same way exec does, keeping ignored signals ignored
+  for (int sig = 1; sig < NSIG; ++sig) {
+    struct sigaction old_action;
+
+    if ((sigaction(sig, nullptr, &old_action) == 0) &&
+        (old_action.sa_handler != SIG_DFL) && (old_action.sa_handler != SIG_IGN)) {
+      (void)signal(sig, SIG_DFL);
+    }
+  }
+
   // make sure there are no zombie 'command' processes
   struct sigaction sigchld_action;
   memset(&sigchld_action, 0, sizeof sigchld_action);
