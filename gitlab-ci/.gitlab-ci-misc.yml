@@ -105,7 +105,7 @@ pre_commit:
 
     # Now we compute the diff and run clang-format on the diff only, as if we had the hook installed during our commits.
     # This will modify the files in place, so you can copy-paste this command to fix the formatting issues locally and then commit the changes but if you have the hook installed you should never need to!
-    - git diff -U0 $(git merge-base origin/master HEAD) HEAD | python3 utils/clang-format-diff.py -p1 -i
+    - git diff -U0 $(git merge-base origin/master HEAD) HEAD -- . ':(exclude)*.proto' | python3 utils/clang-format-diff.py -p1 -i
 
     # check if the previous command made any changes, if so, fail the job to enforce formatting
     - git diff --exit-code || (echo "Code is not properly formatted, please run the above command to fix the formatting issues and commit the changes." && exit 1)
