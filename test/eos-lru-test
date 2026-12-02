@@ -84,22 +84,29 @@ eos attr set 'sys.lru.convert.match=*:4s:>2k' "$convertLruDir"
 seq 1 50 | xargs -I{} -P 30 eos cp $oneKBFile "$url/$convertLruDir/1KB{}"
 seq 1 50 | xargs -I{} -P 30 eos cp $threeKBFile "$url/$convertLruDir/3KB{}"
 
-TARGET_VALUE=50 # Only the 50 files > 2k should be queued
-TIMEOUT=25
-INTERVAL=1
-ELAPSED=0
+# Only the 50 files > 2k must be queued. Each LRU scan queues the files that
+# are old enough, and the converter drops the jobs soon after, so the queue
+# never has to hold all of them at once: collect the files seen in it.
+expected=$(for i in $(seq 1 50); do
+  eos fileinfo "$convertLruDir/3KB$i" -m | tr ' ' '\n' | sed -n 's/^fxid=//p'
+done | while read -r x; do echo $((16#$x)); done | sort -n)
+seen=$(mktemp)
 SUCCESS=false
 
-while (( $(echo "$ELAPSED < $TIMEOUT" | bc -l) )); do
-    CURRENT_COUNT=$(eos convert list | grep -c '#')
-    if [ "$CURRENT_COUNT" -eq "$TARGET_VALUE" ]; then
-        SUCCESS=true
-        break
-    fi
-    sleep $INTERVAL
-    ELAPSED=$(echo "$ELAPSED + $INTERVAL" | bc -l)
+for ((i = 0; i < 200; i++)); do # 40 s
+  # A job is <fid as 16 hex digits>:<space>#<layout>, the space can be empty
+  eos convert list | grep -o '[0-9a-f]\{16\}:[^ #]*#' | while read -r x; do
+    echo $((16#${x%%:*}))
+  done >> "$seen"
+  if [ "$(sort -nu "$seen")" = "$expected" ]; then
+    SUCCESS=true
+    break
+  fi
+  sleep 0.2
 done
 
+CURRENT_COUNT=$(sort -nu "$seen" | wc -l)
+rm -f "$seen"
 if [ "$SUCCESS" = false ]; then
     echo "Error: convert LRU test: wildcard '*' in conversion failed (count: $CURRENT_COUNT)"
     exit 1

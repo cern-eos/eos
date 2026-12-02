@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# bats file_tags=races
 # ------------------------------------------------------------------------------
 # Contention test, the races: many clients change the same entries at the same
 # time, and the namespace must stay right. Each race makes its own entries in
@@ -272,10 +273,12 @@ teardown_file() {
   sleep 1
   bad=$(for k in $(seq 1 16); do
     n=0
-    for e in $(eos find -f $r/rs$k); do
-      l=$(md_field $e link)
+    # find prints a symlink as "<link> -> <target>"
+    while read -r e; do
+      e=${e%% -> *}
+      l=$(md_field "$e" target)
       if [ -z "$l" ]; then n=$((n + 1)); else eos stat $l >/dev/null 2>&1 || echo "$e -> $l dangles"; fi
-    done
+    done < <(eos find -f $r/rs$k)
     [ $n = 1 ] || echo "rs$k has $n files"
   done)
   [ -z "$bad" ] || { echo "$bad"; return 1; }
