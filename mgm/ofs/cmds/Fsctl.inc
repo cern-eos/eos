@@ -234,6 +234,17 @@ XrdMgmOfs::FSctl(const int cmd,
   EXEC_TIMING_END("IdMap");
   gOFS->MgmStats.Add("IdMap", vid.uid, vid.gid, 1);
   tlLogId.SetSingleShotLogId(tident);
+
+  // A fusex protobuf is mapped as /proc/fusex, and getfusex is a /proc query.
+  // Neither shows SciTokens the namespace path. Refuse a bearer session here,
+  // as a /proc open does. A query of a real path has already been checked.
+  if (vid.tokenAuth &&
+      (fusexset || ProcInterface::IsProcAccess(inpath))) {
+    return Emsg(epname, error, EPERM,
+                "execute proc command - a token authorized user cannot "
+                "execute proc commands",
+                fusexset ? "/proc/fusex" : inpath);
+  }
   NAMESPACEMAP;
   BOUNCE_ILLEGAL_NAMES;
   // ---------------------------------------------------------------------------
