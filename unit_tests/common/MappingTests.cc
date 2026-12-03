@@ -588,4 +588,47 @@ TEST_F(SecondaryGroupF, AddSecondaryGroups)
   EXPECT_FALSE(vid.HasGid(5));
 }
 
+// A ZTN login has already authenticated with a bearer credential, whether or
+// not an authorization plugin is loaded afterwards. That session must be
+// marked so it cannot be exchanged for an EOS token.
+TEST(Mapping, ZtnCredentialMarksTokenAuth)
+{
+  using namespace eos::common;
+  auto EntityDeleter = [](XrdSecEntity* entity) {
+    FreeXrdSecEntity(entity);
+    delete entity;
+  };
+  std::unique_ptr<XrdSecEntity, decltype(EntityDeleter)>
+  client(new XrdSecEntity("ztn"), EntityDeleter);
+  client->name = strdup("cmsuser");
+  client->host = strdup("localhost");
+  client->tident = strdup("cmsuser.1:1@localhost");
+  client->creds = strdup("iam-token");
+  client->credslen = strlen(client->creds);
+  VirtualIdentity vid;
+  Mapping::IdMap(client.get(), "", client->tident, vid, nullptr, AOP_Stat,
+                 "", false);
+  EXPECT_TRUE(vid.tokenAuth);
+  EXPECT_FALSE(static_cast<bool>(vid.token));
+}
+
+// A plain unix login does not present a bearer and can still request a token.
+TEST(Mapping, UnixLoginIsNotTokenAuth)
+{
+  using namespace eos::common;
+  auto EntityDeleter = [](XrdSecEntity* entity) {
+    FreeXrdSecEntity(entity);
+    delete entity;
+  };
+  std::unique_ptr<XrdSecEntity, decltype(EntityDeleter)>
+  client(new XrdSecEntity("unix"), EntityDeleter);
+  client->name = strdup("tester");
+  client->host = strdup("localhost");
+  client->tident = strdup("tester.1:1@localhost");
+  VirtualIdentity vid;
+  Mapping::IdMap(client.get(), "", client->tident, vid, nullptr, AOP_Stat,
+                 "/eos/test", false);
+  EXPECT_FALSE(vid.tokenAuth);
+}
+
 EOSCOMMONTESTING_END

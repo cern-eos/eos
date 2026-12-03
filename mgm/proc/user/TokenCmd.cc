@@ -146,18 +146,20 @@ eos::mgm::TokenCmd::ProcessRequest() noexcept
   // - if a oktne assk for a file path, the user has to own that file or if there is no file he has
   //   to own the parent directory
   // a sudoer or root can ask for any token
+  // a session that authenticated with a bearer token cannot mint one: an EOS
+  // token (mVid.token) or an IAM/WLCG/OAuth/ZTN/macaroon login (mVid.tokenAuth)
   // ----------------------------------------------------------------------------------------------
+
+  if (mVid.token || mVid.tokenAuth) {
+    // a token authenticated user cannot issue another token
+    reply.set_retc(EPERM);
+    reply.set_std_err("error: a token authorized user cannot issue another token");
+    return reply;
+  }
 
   if (!eos::common::EosTok::sTokenGeneration) {
     reply.set_retc(EPERM);
     reply.set_std_err("error: change the generation value != 0 e.g. using eos space config default space.token.generation=1 to enable token creation");
-    return reply;
-  }
-
-  if (mVid.token) {
-    // a token authenticated user cannot issue another token
-    reply.set_retc(EPERM);
-    reply.set_std_err("error: a token authorized user cannot issue another token");
     return reply;
   }
 

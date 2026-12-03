@@ -63,6 +63,7 @@ VirtualIdentity::VirtualIdentity()
     , gid(kNobodyGid)
     , sudoer(false)
     , gateway(false)
+    , tokenAuth(false)
     , deferredClientPtr(nullptr)
 {}
 

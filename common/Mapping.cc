@@ -263,6 +263,12 @@ Mapping::IdMap(const XrdSecEntity* client, const char* env, const char* tident,
   // The entity lives as long as the client's connection: the user that a token
   // gave to an earlier request must not map this one.
   SecEntity::ClearRequestName(client);
+
+  // Set when this session authenticated by presenting a bearer token.
+  // Assigned at the end, and on the early returns below, so a later
+  // `vid = VirtualIdentity::Nobody()` cannot drop it.
+  bool token_auth = false;
+
   eos_static_debug("msg=\"XrdSecEntity client\" name=\"%s\" role=\"%s\" "
                    "group=\"%s\" tident=\"%s\" cred=\"%s\"",
                    (client->name ? client->name : "null"),
@@ -360,6 +366,8 @@ Mapping::IdMap(const XrdSecEntity* client, const char* env, const char* tident,
         authz_obj && !authz.empty() && !EosTok::IsEosCredential(authz);
 
     if (plugin_token) {
+      token_auth = true;
+
       if (authz_obj->Access(client, path.c_str(), acc_op, &Env) ==
           XrdAccPriv_None) {
         // Downgrade to 'nobody' but keep prot/tident - a full reset via
@@ -368,6 +376,7 @@ Mapping::IdMap(const XrdSecEntity* client, const char* env, const char* tident,
         // XrdMgmOfsFile::open would then pick the FST XRootD port instead
         // of the HTTP one when building the redirection for an HTTP client.
         vid.toNobody();
+        vid.tokenAuth = true;
         std::string nobearer = authz;
 
         if (nobearer.compare(0, bearer_tag.size(), bearer_tag) == 0) {
@@ -404,7 +413,9 @@ Mapping::IdMap(const XrdSecEntity* client, const char* env, const char* tident,
 
   // ZTN mapping
   if ((vid.prot == "ztn") && client->creds) {
-    // Handle bearer token authorization
+    // Handle bearer token authorization. ZTN has already authenticated the
+    // client with the credential, including when no authz plugin is loaded.
+    token_auth = true;
     eos_static_debug("msg=\"dumping client credentials/token\" creds=\"%s\"",
                      client->creds);
 
@@ -418,6 +429,7 @@ Mapping::IdMap(const XrdSecEntity* client, const char* env, const char* tident,
         // Downgrade to 'nobody' but keep prot/tident - see comment in the
         // HTTPS bearer token branch above
         vid.toNobody();
+        vid.tokenAuth = true;
         eos_static_err("msg=\"failed token authz\" path=\"%s\" opaque=\"%s\" "
                        "authz=\"%s\" jwt={%s}", path.c_str(), env,
                        authz.c_str(),
@@ -447,12 +459,15 @@ Mapping::IdMap(const XrdSecEntity* client, const char* env, const char* tident,
   // unix mapping
   if ((vid.prot == "unix")) {
     if (authz_obj && authz.length()) {
+      token_auth = true;
+
       if (authz_obj->Access(client, path.c_str(), acc_op, &Env) == XrdAccPriv_None) {
         // In principle we will never get here if XrdMgmAuthz is chained since
         // it says ok if there is a user name defined
         // Downgrade to 'nobody' but keep prot/tident - see comment in the
         // HTTPS bearer token branch above
         vid.toNobody();
+        vid.tokenAuth = true;
         eos_static_err("msg=\"failed token authz\" path=\"%s\" opaque=\"%s\" "
                        "authz=\"%s\" jwt={%s}",  path.c_str(), env,
                        authz.c_str(),
@@ -859,6 +874,7 @@ Mapping::IdMap(const XrdSecEntity* client, const char* env, const char* tident,
         }
 
         vid.prot = "oauth2";
+        token_auth = true;
       }
     }
   }
@@ -1206,6 +1222,10 @@ Mapping::IdMap(const XrdSecEntity* client, const char* env, const char* tident,
   ActiveTidentsSharded.store(intident, std::make_unique<time_t>(time(NULL)));
   eos_static_debug("selected %d %d [%s %s]", vid.uid, vid.gid, ruid.c_str(),
                    rgid.c_str());
+
+  if (token_auth) {
+    vid.tokenAuth = true;
+  }
 
   if (log) {
     eos_static_info("%s sec.tident=\"%s\" vid.uid=%d vid.gid=%d sudo=%d gateway=%d",
