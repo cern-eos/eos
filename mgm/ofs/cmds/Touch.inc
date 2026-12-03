@@ -496,18 +496,17 @@ XrdMgmOfs::_touch(const char* path,
     unsigned long long cid = fmd->getContainerId();
     std::shared_ptr<eos::IContainerMD> cmd =
       gOFS->eosDirectoryService->getContainerMD(cid);
-    // Check if there is any quota node to be updated
-    // Procedure already done if useLayout=true
-    // The quota node lookup walks up the parents, so it runs before the MD
-    // locks
+    // The quota node of the file, to account the size set below. The lookup
+    // walks up the parents, so it runs before the MD locks.
     eos::IQuotaNode* ns_quota = nullptr;
+    // An existing file, or one that open() created, is already in its quota
+    // node with its current size
+    const bool in_quota = existedAlready || useLayout;
 
-    if (!existedAlready && !useLayout) {
-      try {
-        ns_quota = gOFS->eosView->getQuotaNode(cmd.get());
-      } catch (const eos::MDException& eq) {
-        // no quota node
-      }
+    try {
+      ns_quota = gOFS->eosView->getQuotaNode(cmd.get());
+    } catch (const eos::MDException& eq) {
+      // no quota node
     }
 
     eos::IFileMD::ctime_t mtime;
@@ -529,6 +528,16 @@ XrdMgmOfs::_touch(const char* path,
       fmd->setMTimeNow();
       fmd->getMTime(mtime);
       fmd->setCTime(mtime);
+
+      // A hard link entry is never in quota
+      if (ns_quota && fmd->hasAttribute(SYS_HARD_LINK)) {
+        ns_quota = nullptr;
+      }
+
+      // Take the file out with its old size, it is added back with the new one
+      if (ns_quota && in_quota) {
+        ns_quota->removeFile(fmd.get());
+      }
 
       if (truncate) {
         fmd->setSize(0);
