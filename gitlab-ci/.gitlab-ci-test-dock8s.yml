@@ -56,6 +56,9 @@
     BATS_ENV: EOS_SCHEDULER_TYPE=${EOS_SCHEDULER_TYPE} EOS_TEST_QUOTA=on
     # The grpc_gateway tests of the instance suite use the REST API
     EOS_MGM_ENABLE_REST_API: "1"
+    # The smallest volume quota is the booking size (default 5 GiB): 1 MiB
+    # lets the quota tests of the instance suite use a 10 MB limit
+    EOS_MGM_FUSE_BOOKING_SIZE: "1048576"
   script:
     - date
     - exec_cmd eos-mgm1 'eos ns mutex --toggleorder'

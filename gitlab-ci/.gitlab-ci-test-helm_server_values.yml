@@ -52,3 +52,7 @@ mgm:
     # exercised by the grpc_gateway tests of the instance BATS suite
     - name: EOS_MGM_ENABLE_REST_API
       value: "1"
+    # The smallest volume quota is the booking size (default 5 GiB): 1 MiB
+    # lets the quota tests of the instance BATS suite use a 10 MB limit
+    - name: EOS_MGM_FUSE_BOOKING_SIZE
+      value: "1048576"

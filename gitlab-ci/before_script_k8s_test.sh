@@ -40,6 +40,17 @@ if [[ ${EOS_MGM_ENABLE_TAPE_REST:-0} == 1 ]]; then
 EOF
 fi
 
+if [[ -n ${EOS_MGM_FUSE_BOOKING_SIZE:-} ]]; then
+  # The MGM reads the booking size only at startup, from /etc/sysconfig/eos
+  cat >> eos-on-k8s/templates/configmap.template.yaml <<EOF
+
+    if [[ \$(hostname -s) == eos-mgm* ]]; then
+      grep -qxF 'export EOS_MGM_FUSE_BOOKING_SIZE=${EOS_MGM_FUSE_BOOKING_SIZE}' /etc/sysconfig/eos ||
+        printf '%s\n' 'export EOS_MGM_FUSE_BOOKING_SIZE=${EOS_MGM_FUSE_BOOKING_SIZE}' >> /etc/sysconfig/eos
+    fi
+EOF
+fi
+
 ./eos-on-k8s/create-all.sh -b "${IMAGE_REPO}" -i "${IMAGE_TAG}" \
   -u "${CLI_IMAGE_TAG}" -n "${K8S_NAMESPACE}" -k "${KRB5:-mit}" \
   -m "${EOS_K8S_MGM_COUNT:-1}" -f "${EOS_K8S_FST_COUNT:-8}" \
