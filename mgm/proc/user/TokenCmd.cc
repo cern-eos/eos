@@ -147,7 +147,7 @@ eos::mgm::TokenCmd::ProcessRequest() noexcept
   //   to own the parent directory
   // a sudoer or root can ask for any token
   // a session that authenticated with a bearer token cannot mint one: an EOS
-  // token (mVid.token) or an IAM/WLCG/OAuth/ZTN/macaroon login (mVid.tokenAuth)
+  // token (mVid.token) or an IAM/WLCG/ZTN/macaroon login (mVid.tokenAuth)
   // ----------------------------------------------------------------------------------------------
 
   if (mVid.token || mVid.tokenAuth) {

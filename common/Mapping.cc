@@ -874,7 +874,8 @@ Mapping::IdMap(const XrdSecEntity* client, const char* env, const char* tident,
         }
 
         vid.prot = "oauth2";
-        token_auth = true;
+        // OAuth2 over SSS maps a username from the token. It carries no
+        // scope, so the session is not a bearer login.
       }
     }
   }

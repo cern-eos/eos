@@ -55,7 +55,7 @@ struct DisabledGeneration {
 
 TEST(TokenCmd, BearerSessionCannotIssue)
 {
-  const char* protocols[] = {"ztn", "oauth2", "https", "unix"};
+  const char* protocols[] = {"ztn", "https", "unix"};
 
   for (const char* prot : protocols) {
     eos::common::VirtualIdentity vid;
@@ -87,7 +87,7 @@ TEST(TokenCmd, EosTokenCannotIssue)
 TEST(TokenCmd, NonBearerLoginsAreNotRejectedAsTokens)
 {
   DisabledGeneration generation;
-  const char* protocols[] = {"krb5", "https", "unix", "gsi"};
+  const char* protocols[] = {"krb5", "https", "unix", "gsi", "oauth2"};
 
   for (const char* prot : protocols) {
     eos::common::VirtualIdentity vid;

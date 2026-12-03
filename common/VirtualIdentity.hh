@@ -65,10 +65,10 @@ struct VirtualIdentity {
   std::string onbehalf;
   bool sudoer;
   bool gateway;
-  // True when this session authenticated by presenting a bearer token
-  // (ZTN, OAuth, an HTTPS Authorization bearer, or unix authz). Such a
-  // session must not mint an EOS token: the bearer scope is not carried
-  // onto the new credential.
+  // True when this session authenticated by presenting a scoped bearer
+  // (ZTN, an HTTPS Authorization bearer, or unix authz). That scope is not
+  // carried onto a new EOS token, so this session must not mint one.
+  // OAuth2 over SSS only maps a username and leaves this false.
   bool tokenAuth;
   std::shared_ptr<Token> token;
   const void* deferredClientPtr;
