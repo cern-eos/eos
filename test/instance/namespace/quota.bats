@@ -110,3 +110,36 @@ quota_mv_check() {
   runtest "### RmdQuota  " unix IGNORE  "" eos quota rmnode -p "$d/dst/"
   runtest "### Cleanup   " unix IGNORE  "" eos rm -r $d
 }
+
+# quota_used <dir> <files> <bytes>: the quota node <dir> counts <files> files
+# and <bytes> logical bytes of nobody. quota ls shows counters that the MGM
+# refreshes every few seconds: wait up to 30 s.
+quota_used() {
+  wait_until 30 eval "command eos -j -b root://$EOS_TEST_REDIRECTOR quota ls -u ${NOBODY_UID} $1 |
+    jq -e 'any(.result[]; .space == \"$1\" and .usedfiles == $2 and .usedlogicalbytes == $3)' >/dev/null"
+}
+
+@test "touch with a size is counted in the quota node" {
+  [ "$(space_value default quota)" = on ] || skip "the quota of the default space is off"
+  local d=/eos/$EOS_TEST_INSTANCE/test/quota-touch/
+  local nobody="EOSROLE='-r ${NOBODY_UID} ${NOBODY_GID}'"
+  runtest "### Mkdir     " unix SUCCESS "" eos mkdir -p $d
+  runtest "### Chmod     " unix SUCCESS "" eos chmod 777 $d
+  runtest "### Quota     " unix SUCCESS "" eos quota set -u ${NOBODY_UID} -p $d -v 1T -i 1M
+  # A new file, made with a layout as by default
+  runtest "### Touch     " unix SUCCESS "$nobody" eos touch ${d}f 5000
+  runtest "### QUsed     " unix SUCCESS "" quota_used $d 1 5000
+  # An existing file, to a new size and truncated
+  runtest "### Touch     " unix SUCCESS "$nobody" eos touch ${d}f 7000
+  runtest "### QUsed     " unix SUCCESS "" quota_used $d 1 7000
+  runtest "### Touch     " unix SUCCESS "$nobody" eos touch -0 ${d}f
+  runtest "### QUsed     " unix SUCCESS "" quota_used $d 1 0
+  # A new file without a layout
+  runtest "### Touch     " unix SUCCESS "$nobody" eos touch -n ${d}g 3000
+  runtest "### QUsed     " unix SUCCESS "" quota_used $d 2 3000
+  runtest "### Rm        " unix SUCCESS "" eos rm ${d}f
+  runtest "### Rm        " unix SUCCESS "" eos rm ${d}g
+  runtest "### QUsed     " unix SUCCESS "" quota_used $d 0 0
+  runtest "### RmdQuota  " unix IGNORE  "" eos quota rmnode -p $d
+  runtest "### Cleanup   " unix IGNORE  "" eos rm -r $d
+}
