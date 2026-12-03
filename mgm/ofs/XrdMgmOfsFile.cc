@@ -1191,6 +1191,13 @@ XrdMgmOfsFile::open(eos::common::VirtualIdentity* invid,
 
   // Proc filter
   if (ProcInterface::IsProcAccess(path)) {
+    // A bearer login is not shown the command path, so its scope cannot be
+    // applied to anything under /proc. Refuse the whole proc plane.
+    if (vid.tokenAuth) {
+      return Emsg(epname, error, EPERM, "execute proc command - a token "
+                  "authorized user cannot execute proc commands", path);
+    }
+
     if (gOFS->mExtAuthz && (vid.prot != "sss") && (vid.prot != "gsi") &&
         (vid.prot != "krb5") && (vid.prot != "oauth2") && (vid.host != "localhost") &&
         (vid.host != "localhost.localdomain")) {

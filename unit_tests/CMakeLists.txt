@@ -87,6 +87,7 @@ set(MGM_UT_SRCS
   mgm/RoutingTests.cc
   mgm/VidTests.cc
   mgm/TokenCmdTests.cc
+  mgm/ProcInterfaceTests.cc
   mgm/IdTrackerTests.cc
   mgm/FsckEntryTests.cc
   mgm/GrpcStreamReplyTests.cc

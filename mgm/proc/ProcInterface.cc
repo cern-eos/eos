@@ -611,6 +611,11 @@ ProcInterface::Authorize(const char* path, const char* info,
                          eos::common::VirtualIdentity& vid,
                          const XrdSecEntity* entity)
 {
+  // Same rule as the /proc open filter: a bearer scope is not available here.
+  if (vid.tokenAuth) {
+    return false;
+  }
+
   XrdOucString inpath = path;
 
   // Administrator access
