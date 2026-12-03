@@ -38,6 +38,61 @@ RenameTargetTaken(eos::IContainerMD* dir, const std::string& name)
 }
 
 //------------------------------------------------------------------------------
+// Is quota enforced for files written into the dir? As for the quota
+// information that the FUSE server returns, the space is the forced one of
+// the dir, or the default one. Takes no MD lock on return.
+//------------------------------------------------------------------------------
+static bool
+RenameQuotaEnforced(eos::IContainerMD* dir)
+{
+  std::string space = "default";
+  {
+    eos::MDLocking::ContainerReadLock dir_lock(dir);
+
+    if (dir->hasAttribute("sys.forced.space")) {
+      space = dir->getAttribute("sys.forced.space");
+    } else if (dir->hasAttribute("user.forced.space")) {
+      space = dir->getAttribute("user.forced.space");
+    }
+  }
+  eos::common::RWMutexReadLock fs_rd_lock(FsView::gFsView.ViewMutex);
+  return FsView::gFsView.IsQuotaEnabled(space);
+}
+
+//------------------------------------------------------------------------------
+// Bytes and files that a rename moves into a quota node, by owner uid/gid
+//------------------------------------------------------------------------------
+struct RenameQuotaNeed {
+  unsigned long long bytes = 0;
+  unsigned int files = 0;
+};
+
+using RenameQuotaUsage = std::map<std::pair<uid_t, gid_t>, RenameQuotaNeed>;
+
+//------------------------------------------------------------------------------
+// Has the quota node of the dir room for the files moved into it? Each owner
+// is checked as for an upload of the same files.
+//------------------------------------------------------------------------------
+static bool
+RenameQuotaAvailable(eos::IContainerMD* dir, const RenameQuotaUsage& usage)
+{
+  // The quota map is keyed by the symlink-free path
+  std::string path = gOFS->eosView->getUri(dir);
+
+  if (path.empty() || (path.back() != '/')) {
+    path += '/';
+  }
+
+  for (const auto& [owner, need] : usage) {
+    if (!Quota::Check(path, owner.first, owner.second, need.bytes, need.files)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+//------------------------------------------------------------------------------
 // Holds the source and target file ids of a rename that overwrites a file,
 // from the removal of the target to the move: two renames that swap two files
 // would remove both. Other renames do not wait.
@@ -208,7 +263,7 @@ XrdMgmOfs::rename(const char* old_name,
 
   for (int attempt = 0; attempt < 3; ++attempt) {
     bool removed_target = false;
-    rc = _rename(oldn.c_str(), newn.c_str(), error, vid, infoO, infoN, true, false,
+    rc = _rename(oldn.c_str(), newn.c_str(), error, vid, infoO, infoN, true, true,
                  overwrite, true, &removed_target);
 
     if ((rc == SFS_OK) || !overwrite || removed_target ||
@@ -336,6 +391,46 @@ XrdMgmOfs::_rename(const char* old_name, const char* new_name, XrdOucErrInfo& er
     }
   }
 
+  // A file moved into another quota node is written there: check the quota of
+  // its owner as for an upload, before an overwrite removes the target. The
+  // recycle bin has its own check in _rem.
+  bool file_quota_checked = false;
+  auto file_quota_refused = [&]() -> bool {
+    file_quota_checked = true;
+
+    if (!checkQuota || !renameFile || Recycle::InRecycleBin(nPath.GetPath())) {
+      return false;
+    }
+
+    try {
+      auto src_dir = eosView->getContainer(oP);
+      auto tgt_dir = eosView->getContainer(nP);
+      auto fmd = eosView->getFile(oPath.GetPath(), false);
+      auto tgt_qnode = eosView->getQuotaNode(tgt_dir.get());
+
+      if (!tgt_qnode || (eosView->getQuotaNode(src_dir.get()) == tgt_qnode) ||
+          !RenameQuotaEnforced(tgt_dir.get())) {
+        return false;
+      }
+
+      RenameQuotaUsage usage;
+      {
+        eos::MDLocking::FileReadLock fmd_lock(fmd.get());
+
+        // As for a directory move: a symlink is not checked, and a hard link
+        // entry is never in quota
+        if (fmd->isLink() || fmd->hasAttribute(SYS_HARD_LINK)) {
+          return false;
+        }
+
+        usage[{fmd->getCUid(), fmd->getCGid()}] = {fmd->getSize(), 1};
+      }
+      return !RenameQuotaAvailable(tgt_dir.get(), usage);
+    } catch (const eos::MDException& e) {
+      // A missing source or target is reported by the move
+      return false;
+    }
+  };
   // Held until the end of the rename
   OverwriteRenameGuard overwrite_guard;
 
@@ -406,6 +501,14 @@ XrdMgmOfs::_rename(const char* old_name, const char* new_name, XrdOucErrInfo& er
           }
         }
 
+        if (file_quota_refused()) {
+          errno = EDQUOT;
+          return Emsg(epname, error, EDQUOT,
+                      "rename - quota not defined or "
+                      "exhausted in the target directory",
+                      nPath.GetPath());
+        }
+
         // Delete the existing target. Gone meanwhile, by a plain rename or an
         // rm: a plain move then.
         if (tgt_exists) {
@@ -460,6 +563,14 @@ XrdMgmOfs::_rename(const char* old_name, const char* new_name, XrdOucErrInfo& er
         nP = nPath.GetParentPath();
       }
     }
+  }
+
+  if (!file_quota_checked && file_quota_refused()) {
+    errno = EDQUOT;
+    return Emsg(epname, error, EDQUOT,
+                "rename - quota not defined or "
+                "exhausted in the target directory",
+                nPath.GetPath());
   }
 
   COMMONTIMING("exists", &tm);
@@ -828,46 +939,30 @@ XrdMgmOfs::_rename(const char* old_name, const char* new_name, XrdOucErrInfo& er
 
             COMMONTIMING("rename::rename_dir_collect_quota_files", &tm);
 
-            if (checkQuota) {
+            // The recycle bin enforces its quota whatever the space says
+            if (checkQuota && (Recycle::InRecycleBin(nPath.GetPath()) ||
+                               RenameQuotaEnforced(newdir.get()))) {
               {
-                std::map<uid_t, unsigned long long> user_del_size;
-                std::map<gid_t, unsigned long long> group_del_size;
+                RenameQuotaUsage usage;
 
-                // Compute the total quota we need to rename by uid/gid
+                // Compute the total quota we need to rename by owner
                 for (const auto& fmd : quota_files) {
                   eos::MDLocking::FileReadLock locker(fmd.get());
 
                   // A hard link entry is never in quota
                   if (!fmd->isLink() && !fmd->hasAttribute(SYS_HARD_LINK)) {
-                    user_del_size[fmd->getCUid()] += fmd->getSize();
-                    group_del_size[fmd->getCGid()] += fmd->getSize();
+                    auto& need = usage[{fmd->getCUid(), fmd->getCGid()}];
+                    need.bytes += fmd->getSize();
+                    ++need.files;
                   }
                 }
 
                 COMMONTIMING("rename::rename_dir_compute_quotas_to_check",
                              &tm);
-                // Verify for each uid/gid that there is enough quota to rename
-                bool userok = true;
-                bool groupok = true;
 
-                // Either all have user quota therefore userok is true
-                for (const auto& [uid, size] : user_del_size) {
-                  if (!Quota::Check(nP, uid, Quota::gProjectId, size, 1)) {
-                    userok = false;
-                    break;
-                  }
-                }
-
-                // or all have group quota therefore groupok is true
-                for (const auto& [gid, size] : group_del_size) {
-                  if (!Quota::Check(nP, Quota::gProjectId, gid, size, 1)) {
-                    groupok = false;
-                    break;
-                  }
-                }
-
-                if ((!userok) || (!groupok)) {
+                if (!RenameQuotaAvailable(newdir.get(), usage)) {
                   // Deletion will fail as there is not enough quota on the target
+                  errno = ENOSPC;
                   return Emsg(epname, error, ENOSPC,
                               "rename - cannot get all "
                               "the needed quota for the target directory");
