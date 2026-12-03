@@ -39,7 +39,8 @@ repos:
         # .clang-format config declares a Proto style, which it does not.
         entry: bash -c 'git diff -U0 --no-color --cached -- . ":(exclude)*.proto" | python3 utils/clang-format-diff.py -p1 -i'
         language: system
-        types_or: [ c, c++ ]
+        # inc: the C++ sources that mgm/ofs/XrdMgmOfs.cc includes
+        types_or: [ c, c++, inc ]
         pass_filenames: false
       # The tests of the BATS helpers, no EOS instance needed (about 5 s)
       - id: bats-selftest
