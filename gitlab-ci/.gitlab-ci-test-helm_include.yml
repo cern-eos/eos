@@ -32,9 +32,12 @@
       TEST_REALM=EXAMPLE.COM; TEST_ADMINPRINC_NAME=admin1; TEST_ADMINPRINC_PASSWORD=admin1; TEST_USERPRINC_NAME=eos-user; TEST_USERPRINC_PASSWORD=eos-user
     - |
       git clone https://gitlab.cern.ch/eos/kuberos
+      # The fusex chart is still served from the legacy Harbor chartmuseum repo
       helm repo add eos https://registry.cern.ch/chartrepo/eos
-      HELM_EOS_SERVER_VERSION=0.1.7
       HELM_EOS_FUSEX_VERSION=0.1.0
+      # The server chart is served from the OCI registry (ztn support needs >= 0.11.16)
+      HELM_EOS_SERVER_VERSION=0.11.16
+      HELM_EOS_SERVER_REGISTRY=oci://registry.cern.ch/eos/charts/server
     - |
       echo "Clone eos-on-k8s repository for helper scripts"
       git clone https://gitlab.cern.ch/eos/eos-on-k8s.git
@@ -47,7 +50,7 @@
     - |
       ######## EOS-CHARTS/SERVER ########
       helm install --wait --timeout 20m0s \
-        -f ./gitlab-ci/.gitlab-ci-test-helm_server_values.yml eos eos/server \
+        -f ./gitlab-ci/.gitlab-ci-test-helm_server_values.yml eos $HELM_EOS_SERVER_REGISTRY \
         --version $HELM_EOS_SERVER_VERSION \
         --atomic --create-namespace --namespace $K8S_NAMESPACE \
         --set-string global.repository=$IMAGE_REPO \
@@ -93,7 +96,7 @@
       git clone https://gitlab.cern.ch/eos/eos-on-k8s.git
     - |
       ######## EOS-CHARTS/SERVER ########
-      HELM_EOS_SERVER_VERSION=0.9.2
+      HELM_EOS_SERVER_VERSION=0.11.16
       HELM_EOS_SERVER_REGISTRY=oci://registry.cern.ch/eos/charts/server
       helm install eos $HELM_EOS_SERVER_REGISTRY --wait --timeout 30m0s \
         -f ./gitlab-ci/.gitlab-ci-test-helm-server-multigroup-values.yml \

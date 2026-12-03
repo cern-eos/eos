@@ -30,6 +30,10 @@ fst:
       value: "8443"
 
 mgm:
+  # Enable ztn (bearer token) authentication. TLS is already provided via
+  # global.http.enabled, which the ztn protocol requires.
+  ztn:
+    enabled: true
   kerberos:
     enabled: true
     clientConfig:
