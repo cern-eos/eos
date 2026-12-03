@@ -22,6 +22,7 @@ QUOTA_DIR=/eos/$EOS_TEST_INSTANCE/test/quota
   runtest "### QUpdate   " unix SUCCESS "" eos_quota "$QUOTA_DIR/" "uid=adm"
   runtest "### Rem       " unix IGNORE  "" eos rm "$QUOTA_DIR/1k"
   runtest "### Mkdir     " unix SUCCESS "" eos mkdir /eos/$EOS_TEST_INSTANCE/test/testproj
+  runtest "### Chmod     " unix SUCCESS "" eos chmod 777 /eos/$EOS_TEST_INSTANCE/test/testproj
   runtest "### Quota     " unix SUCCESS "" eos quota set -g 99 -p /eos/$EOS_TEST_INSTANCE/test/testproj -v 1T -i 1M
   runtest "### Upload    " unix SUCCESS "" upload "$TESTSYSFILE1K" "/eos/$EOS_TEST_INSTANCE/test/testproj/1k" "-ODeos.ruid=3"
   runtest "### QUpdate   " unix SUCCESS "" eosj quota ls "/eos/$EOS_TEST_INSTANCE/test/testproj" "| jq -e 'any(.result[]; .gid == \"project\" and .space == \"/eos/$EOS_TEST_INSTANCE/test/testproj/\")'"
