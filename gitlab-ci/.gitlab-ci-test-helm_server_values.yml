@@ -33,10 +33,6 @@ fst:
       value: "8443"
 
 mgm:
-  # Enable ztn (bearer token) authentication. TLS is already provided via
-  # global.http.enabled, which the ztn protocol requires.
-  ztn:
-    enabled: true
   # Offer krb5 and sss to any host, not only to *.<namespace>.svc.<domain>: the MGM
   # caches the reverse DNS lookup of a client for 3 hours, so an FST that connects
   # before its PTR record exists is seen as a bare IP and could otherwise only use unix.
