@@ -10,6 +10,9 @@ global:
     secret: eos-sss-keytab
   http:
     enabled: true
+  eos:
+    # The MGM http configuration requires it; keeps the default /eos/dockertest tree
+    instancename: eosdockertest
   securityContext:
     privileged: true
     allowPrivilegeEscalation: true
@@ -34,6 +37,12 @@ mgm:
   # global.http.enabled, which the ztn protocol requires.
   ztn:
     enabled: true
+  # Offer krb5 and sss to any host, not only to *.<namespace>.svc.<domain>: the MGM
+  # caches the reverse DNS lookup of a client for 3 hours, so an FST that connects
+  # before its PTR record exists is seen as a bare IP and could otherwise only use unix.
+  secProtBindAll:
+    - krb5
+    - sss
   kerberos:
     enabled: true
     clientConfig:

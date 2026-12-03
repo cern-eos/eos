@@ -23,6 +23,11 @@ fst:
     groupmod: 2
 
 mgm:
+  # Offer sss to any host, not only to *.<namespace>.svc.<domain>: the MGM caches
+  # the reverse DNS lookup of a client for 3 hours, so an FST that connects before
+  # its PTR record exists is seen as a bare IP and could otherwise only use unix.
+  secProtBindAll:
+    - sss
   env:
     - name: LD_PRELOAD
       value: "/usr/lib64/libjemalloc.so"
