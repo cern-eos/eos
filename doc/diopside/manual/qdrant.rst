@@ -15,9 +15,9 @@ for a caller. The MGM is the only search endpoint. By default each FST scores
 the text with BM25 and Qdrant stores those sparse vectors. With the OpenSearch
 backend the FST sends the chunk text and OpenSearch scores it. An embedding
 model is used only when the ranker is set to ``embed``. The MGM asks the
-index for the nearest chunks and returns a hit only after the caller's
-identity is allowed to read the file. The index does not see the caller, the
-path, or the ACL.
+index for the nearest chunks and returns a hit only when the indexed
+checksum still matches the namespace and the caller's identity is allowed
+to read the file. The index does not see the caller, the path, or the ACL.
 
 An empty ``mgmofs.qdrant_endpoint`` leaves the feature off. Indexing runs only
 when that endpoint is set and ``space.qdrant.index`` is enabled on the
@@ -132,38 +132,64 @@ its checksum. Other spaces and other values are rejected.
 other replicas are not queued on close. The FST indexer re-reads the local
 replica, extracts the text, and upserts the index without waiting for the
 disk scan. ``scan`` waits for that scan. With the default ranker and the
-Qdrant backend the FST
-turns each chunk into a BM25 sparse vector. With OpenSearch it sends the
-chunk text and does not build that vector. No embedding server is contacted.
-PDF text is extracted in the FST process with Poppler (``poppler-cpp``).
-When ``qdrant_docling`` is set, each FST sends the selected files to the
-Docling Serve at that URL and indexes the Markdown it returns. On an FST node
-the ``eos-docling`` package provides that process, one per host, shared by
-every FST instance. The package does not enable the unit. Enable it with
-``systemctl enable --now eos-docling``. The URL is used by the FST, so
-``http://127.0.0.1:5001`` is the Docling process on the same host. Docling is asked for pages 1–32 of a PDF, with OCR for bitmap pages
-and tables in fast mode. With no ``qdrant_docling_suffixes`` every PDF is
-sent, and a docx is sent only when the built-in reader finds no text.
-``*`` sends every indexed file. A comma-separated list sends only those
-suffixes, and the built-in readers handle the rest. A file sent to Docling
-is indexed only when Docling returns ``success`` or ``partial_success``.
-A timeout, a connection failure, or any other error leaves the checksum
-out of the catalog, so a later scan tries again. An empty Markdown result
-is a completed conversion and is recorded as no text. An empty
-``qdrant_docling`` leaves extraction on the built-in readers. Files already
-recorded in the catalog are not sent.
-PNG, JPEG, TIFF, GIF, BMP, and WebP images are recognized with Tesseract
-(``eng`` traineddata) and indexed as text. The long edge is scaled to at most
-2000 pixels before recognition. The scan still runs, by default every
-four hours, and queues any document the close did not. Erasure-coded
-files are not indexed. The file name must end in one of: ``pdf``, ``docx``,
-``doc``, ``odt``, ``rtf``, ``pptx``, ``ppt``, ``odp``, ``md``, ``markdown``,
-``txt``, ``text``, ``tex``, ``latex``, ``ltx``, ``html``, ``htm``, ``rst``,
-``png``, ``jpg``, ``jpeg``, ``tif``, ``tiff``, ``gif``, ``bmp``, ``webp``.
-The comparison is case-insensitive. A file with another name is still indexed
-when the first 8 KB are plain text: no NUL byte and no control byte other
-than tab, newline, or carriage return. The scan reads that sample only for a
-file under the size cap. A file larger than ``qdrant_maxbytes`` is skipped.
+Qdrant backend the FST turns each chunk into a BM25 sparse vector. With
+OpenSearch it sends the chunk text and does not build that vector. No
+embedding server is contacted.
+
+With no Docling URL, the FST extracts text itself. PDF uses Poppler
+(``poppler-cpp``). docx, pptx, odt, and odp use the Office XML in the file.
+Legacy doc and ppt are scraped for printable text. PNG, JPEG, TIFF, GIF, BMP,
+and WebP images are recognized with Tesseract (``eng`` traineddata). The long
+edge is scaled to at most 2000 pixels before recognition. Text, HTML, TeX,
+and Markdown are taken as they are. A recognized name ends in one of:
+``pdf``, ``docx``, ``doc``, ``odt``, ``rtf``, ``pptx``, ``ppt``, ``odp``,
+``md``, ``markdown``, ``txt``, ``text``, ``tex``, ``latex``, ``ltx``,
+``html``, ``htm``, ``rst``, ``png``, ``jpg``, ``jpeg``, ``tif``, ``tiff``,
+``gif``, ``bmp``, ``webp``. The comparison is case-insensitive. A file with
+another name is still indexed when the first 8 KB are plain text: no NUL byte
+and no control byte other than tab, newline, or carriage return. The scan
+reads that sample only for a file under the size cap. A file larger than
+``qdrant_maxbytes`` is skipped. Erasure-coded files are not indexed. The scan
+still runs, by default every four hours, and queues any document the close
+did not. Files already recorded in the catalog for the same checksum are not
+sent again.
+
+To convert with Docling, install the ``eos-docling`` package on each FST
+node. It provides one unit per host, shared by every FST instance, and leaves
+that unit disabled. ``docling-serve`` is installed separately. Point
+``DOCLING_SERVE_BIN`` in ``/etc/sysconfig/eos-docling`` at its executable,
+then enable the unit:
+
+.. code-block:: bash
+
+   dnf install eos-docling
+   systemctl enable --now eos-docling
+
+The unit listens on ``127.0.0.1:5001``. Point the MGM at that URL:
+
+.. code-block:: text
+
+   mgmofs.qdrant_docling http://127.0.0.1:5001
+
+The URL is published to the FSTs, so ``127.0.0.1`` is the Docling process on
+the FST host, not on the MGM. An empty value leaves the built-in readers in
+place. ``qdrant_docling_suffixes`` chooses which files are sent there. Leave
+it unset for the default: every PDF, and a docx only when the built-in reader
+finds no text. ``*`` sends every indexed file. A list sends only those
+suffixes, and every other file stays on the built-in reader:
+
+.. code-block:: text
+
+   mgmofs.qdrant_docling_suffixes *
+   mgmofs.qdrant_docling_suffixes pdf,pptx,html
+
+The comparison ignores case and a leading dot. Commas and spaces both
+separate the list. Docling is asked for Markdown, with OCR on bitmap pages
+and tables in fast mode. PDFs are limited to pages 1–32. A file that is sent
+to Docling is indexed only when Docling returns ``success`` or
+``partial_success``. A timeout, a refused connection, or any other error
+does not write the checksum, so a later scan tries again. Empty Markdown is
+a finished conversion and is recorded as no text.
 
 Search
 ------
