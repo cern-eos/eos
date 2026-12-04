@@ -3080,3 +3080,126 @@ The following settings control the asynchronous computation and policy synchroni
    # The maximum rate (in namespace entries per second) at which the scanner
    # checks for files that need alternative checksums computed.
    eos fs config <fsid> scan_altxs_rate=1000
+
+Document indexing
+-----------------
+
+EOS can index the text of replica files into Qdrant or OpenSearch and search
+that index with ``eos file search``. The MGM is the only search endpoint. Each
+FST reads its own replica, extracts the text, and upserts the chunks. A hit is
+returned only when the indexed checksum still matches the namespace and the
+caller is allowed to read the file.
+
+The keys below go in ``/etc/xrd.cf.mgm``. Changing them requires an MGM
+restart. The API key and the embedder token are not written to the log.
+
+.. code-block:: text
+
+   mgmofs.qdrant_backend qdrant
+   mgmofs.qdrant_endpoint http://qdrant.example:6333
+   mgmofs.qdrant_apikey <secret>
+   mgmofs.qdrant_collection eos
+   mgmofs.qdrant_ranker bm25
+   mgmofs.qdrant_overfetch 5
+   mgmofs.qdrant_maxbytes 32M
+
+``qdrant_backend`` is ``qdrant`` or ``opensearch``. Any other value stays
+``qdrant``. ``qdrant_endpoint`` is required. A missing scheme becomes
+``http://``. For OpenSearch this is the cluster URL. ``qdrant_apikey`` is
+sent to the index and not to the embedder. Qdrant receives it as ``api-key``.
+For OpenSearch a ``user:password`` value is sent as HTTP Basic. A value that
+already starts with ``Basic``, ``Bearer``, or ``ApiKey`` is sent as that
+``Authorization`` header. Any other value is sent as ``Authorization: ApiKey``.
+
+``qdrant_collection`` is the Qdrant collection or the OpenSearch index name.
+The default is ``eos``. OpenSearch receives the name in lower case. Use one
+stable name per EOS instance, for example ``eoshome`` or ``eosatlas``. The
+catalog stores the file checksum only, so renaming the collection does not
+rebuild the index.
+
+``qdrant_ranker`` is ``bm25`` or ``embed``. BM25 is the default. On Qdrant the
+FST computes a sparse vector. On OpenSearch the FST sends the chunk text and
+OpenSearch scores it. ``embed`` calls an OpenAI-compatible embedder. Set these
+three keys as well:
+
+.. code-block:: text
+
+   mgmofs.qdrant_ranker embed
+   mgmofs.embed_endpoint https://aigw.cern.ch
+   mgmofs.embed_model e5-large-v2
+   mgmofs.embed_token <secret>
+
+``embed_endpoint`` keeps ``https://``. A missing scheme becomes ``http://``.
+If the value does not contain ``embeddings``, ``/v1/embeddings`` is appended.
+``embed_model`` defaults to ``text-embedding``. ``embed_token`` is sent only
+to the embedder as ``Authorization: Bearer``. A value that already starts
+with ``Bearer`` is sent unchanged.
+
+Qdrant stores BM25 and embeddings as different vector types. Switching
+``qdrant_ranker``, or changing ``embed_model``, needs a new
+``qdrant_collection``. OpenSearch keeps both rankers in one index. A later
+embedding of a different dimension needs a new index name.
+
+``qdrant_overfetch`` is how many candidates are requested per result slot.
+The default is ``5`` and the minimum is 1. ``qdrant_maxbytes`` is the largest
+file accepted for indexing. The default is ``32M``.
+
+Indexing is switched on for the ``default`` space and takes effect without a
+restart:
+
+.. code-block:: bash
+
+   eos space config default space.qdrant.index=1
+   eos space config default space.qdrant.index=scan
+   eos space config default space.qdrant.index=0
+
+``1`` and ``true`` queue a file on the entry server when its write closes.
+The disk scan queues anything that close missed. ``scan`` does not queue on
+close. It indexes a file when the disk scan sees a checksum that is not yet
+in the catalog. ``0`` and ``false`` turn indexing off. Search stays available
+as long as ``qdrant_endpoint`` is set. The scan runs by default every four
+hours. Erasure-coded files are not indexed.
+
+With no Docling URL, the FST extracts text itself. PDF uses Poppler. docx,
+pptx, odt, and odp use the Office XML in the file. Legacy doc and ppt are
+scraped for printable text. Images are read with Tesseract (``eng``). Text,
+HTML, TeX, and Markdown are taken as they are. A file with another suffix is
+indexed when the first 8 KB are plain text.
+
+To convert with Docling, run ``docling-serve`` on each FST and point every
+FST at its own local service:
+
+.. code-block:: text
+
+   mgmofs.qdrant_docling http://127.0.0.1:5001
+
+The URL is published to the FSTs, so ``127.0.0.1`` is the Docling process on
+the FST host, not on the MGM. An empty value leaves the built-in readers in
+place.
+
+``qdrant_docling_suffixes`` chooses which files are sent there. Leave it
+unset for the default: every PDF, and a docx only when the built-in reader
+finds no text. ``*`` sends every indexed file. A list sends only those
+suffixes, and every other file stays on the built-in reader:
+
+.. code-block:: text
+
+   mgmofs.qdrant_docling_suffixes *
+   mgmofs.qdrant_docling_suffixes pdf,pptx,html
+
+The comparison ignores case and a leading dot. Commas and spaces both
+separate the list. A file that is sent to Docling is indexed only when
+Docling returns ``success`` or ``partial_success``. A timeout, a refused
+connection, or any other error does not write the checksum, so a later scan
+tries again. Empty Markdown is a finished conversion and is recorded as no
+text. PDFs are limited to pages 1–32. Docling is asked for Markdown, with
+OCR on bitmap pages and tables in fast mode.
+
+Search takes a quoted query. ``--limit`` defaults to 8 and cannot exceed 50.
+
+.. code-block:: bash
+
+   eos file search "quarterly report" --limit 8
+
+The same query is available on the gRPC file interface and as
+``POST /v1/search``.

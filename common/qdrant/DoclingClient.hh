@@ -37,11 +37,12 @@ bool DoclingMarkdownFromResponse(std::string_view body, std::string& markdown,
                                  std::string& error);
 
 //------------------------------------------------------------------------------
-//! POST one file to `endpoint` + `/v1/convert/file`. `pdf` asks Docling for
-//! pages 1–32. False means the caller keeps the text it already extracted.
+//! POST one file to `endpoint` + `/v1/convert/file`. A pdf asks Docling for
+//! pages 1–32. `suffix` selects the input format. False means Docling did
+//! not process the file.
 //------------------------------------------------------------------------------
 bool FetchDoclingMarkdown(const std::string& endpoint, std::string_view filename,
-                          std::string_view bytes, bool pdf, std::string& markdown,
-                          std::string& error);
+                          std::string_view bytes, std::string_view suffix,
+                          std::string& markdown, std::string& error);
 
 EOSCOMMONNAMESPACE_END

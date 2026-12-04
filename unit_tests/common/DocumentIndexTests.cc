@@ -294,3 +294,23 @@ TEST(DocumentIndex, DoclingMarkdownRejectsInvalidJson)
   EXPECT_TRUE(markdown.empty());
   EXPECT_EQ(error, "docling returned invalid JSON");
 }
+
+TEST(DocumentIndex, DoclingDefaultPolicy)
+{
+  EXPECT_TRUE(eos::common::DoclingApplies("", "PDF", false));
+  EXPECT_TRUE(eos::common::DoclingApplies("", "pdf", false));
+  EXPECT_TRUE(eos::common::DoclingApplies("", "docx", true));
+  EXPECT_FALSE(eos::common::DoclingApplies("", "docx", false));
+  EXPECT_FALSE(eos::common::DoclingApplies("", "pptx", true));
+}
+
+TEST(DocumentIndex, DoclingSuffixSwitch)
+{
+  EXPECT_TRUE(eos::common::DoclingApplies("*", "txt", false));
+  EXPECT_TRUE(eos::common::DoclingApplies("pptx, html", "html", false));
+  EXPECT_TRUE(eos::common::DoclingApplies(".PDF,.DOCX", "pdf", false));
+  EXPECT_FALSE(eos::common::DoclingApplies("pptx", "pdf", false));
+  EXPECT_FALSE(eos::common::DoclingApplies("pptx", "docx", true));
+  EXPECT_EQ(eos::common::CanonicalDoclingSuffixes(" PDF, pptx "), "pdf,pptx");
+  EXPECT_EQ(eos::common::CanonicalDoclingSuffixes("*,pdf"), "*");
+}

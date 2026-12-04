@@ -72,7 +72,8 @@ public:
     std::string embedToken;
     std::string ranker = "bm25";
     std::string backend = "qdrant";
-    std::string docling;
+    std::string docling;         ///< Docling Serve base URL, empty skips it
+    std::string doclingSuffixes; ///< `*`, a suffix list, or empty for the default policy
     int overfetch = 5;
     uint64_t maxBytes = 32ull * 1024ull * 1024ull;
   };

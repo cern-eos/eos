@@ -41,6 +41,7 @@ restart. The API key is not written to the log and is not returned to clients.
    mgmofs.qdrant_overfetch 5
    mgmofs.qdrant_maxbytes 32M
    mgmofs.qdrant_docling http://127.0.0.1:5001
+   mgmofs.qdrant_docling_suffixes pdf,pptx
 
 To use an embedding model instead of BM25, set the ranker and the three
 embedder values. ``embed_endpoint`` is the HTTPS URL of an OpenAI-compatible
@@ -57,33 +58,38 @@ service. ``embed_model`` is the model id that service expects.
 
 .. epigraph::
 
-   ======================== ================================================================
-   Key                      Meaning
-   ======================== ================================================================
-   ``qdrant_backend``       ``qdrant`` (default) or ``opensearch``. Any other value stays
-                            ``qdrant``.
-   ``qdrant_endpoint``      Index REST endpoint. Required. A missing scheme becomes
-                            ``http://``. For OpenSearch this is the cluster URL.
-   ``qdrant_apikey``        Credential for the index. It is not sent to the embedder.
-                            Qdrant receives it as ``api-key``. For OpenSearch a
-                            ``user:password`` value is sent as HTTP Basic, a value
-                            that already starts with ``Basic``, ``Bearer``, or
-                            ``ApiKey`` is sent as that ``Authorization`` header, and
-                            any other value is sent as ``Authorization: ApiKey``.
-   ``qdrant_collection``    Qdrant collection, or the OpenSearch index name. Default
-                            ``eos``. Created on the first upsert. OpenSearch receives
-                            the name in lower case. Use one name per EOS instance.
-   ``qdrant_ranker``        ``bm25`` (default) or ``embed``. BM25 is computed on each FST.
-   ``embed_endpoint``       Embedding URL, used only when the ranker is ``embed``.
-                            ``https://`` is kept. A missing scheme becomes ``http://``.
-                            If the value does not contain ``embeddings``,
-                            ``/v1/embeddings`` is appended.
-   ``embed_model``          Model name sent to the embedder. Default ``text-embedding``.
-   ``embed_token``          Bearer token sent only to the embedder. Optional. A value that
-                            already starts with ``Bearer`` is sent unchanged.
-   ``qdrant_overfetch``     Candidates requested per result slot. Default ``5``, at least 1.
-   ``qdrant_maxbytes``      Largest file accepted for indexing. Default ``32M``.
-   ======================== ================================================================
+   ================================ ================================================================
+   Key                              Meaning
+   ================================ ================================================================
+   ``qdrant_backend``               ``qdrant`` (default) or ``opensearch``. Any other value stays
+                                    ``qdrant``.
+   ``qdrant_endpoint``              Index REST endpoint. Required. A missing scheme becomes
+                                    ``http://``. For OpenSearch this is the cluster URL.
+   ``qdrant_apikey``                Credential for the index. It is not sent to the embedder.
+                                    Qdrant receives it as ``api-key``. For OpenSearch a
+                                    ``user:password`` value is sent as HTTP Basic, a value
+                                    that already starts with ``Basic``, ``Bearer``, or
+                                    ``ApiKey`` is sent as that ``Authorization`` header, and
+                                    any other value is sent as ``Authorization: ApiKey``.
+   ``qdrant_collection``            Qdrant collection, or the OpenSearch index name. Default
+                                    ``eos``. Created on the first upsert. OpenSearch receives
+                                    the name in lower case. Use one name per EOS instance.
+   ``qdrant_ranker``                ``bm25`` (default) or ``embed``. BM25 is computed on each FST.
+   ``embed_endpoint``               Embedding URL, used only when the ranker is ``embed``.
+                                    ``https://`` is kept. A missing scheme becomes ``http://``.
+                                    If the value does not contain ``embeddings``,
+                                    ``/v1/embeddings`` is appended.
+   ``embed_model``                  Model name sent to the embedder. Default ``text-embedding``.
+   ``embed_token``                  Bearer token sent only to the embedder. Optional. A value that
+                                    already starts with ``Bearer`` is sent unchanged.
+   ``qdrant_overfetch``             Candidates requested per result slot. Default ``5``, at least 1.
+   ``qdrant_maxbytes``              Largest file accepted for indexing. Default ``32M``.
+   ``qdrant_docling``               Docling Serve base URL on each FST. Empty keeps the built-in
+                                    readers. ``127.0.0.1`` is the FST host, not the MGM.
+   ``qdrant_docling_suffixes``      Empty uses the default: every PDF, and a docx only when
+                                    the built-in reader finds no text. ``*`` sends every indexed
+                                    file. A list such as ``pdf,pptx`` sends only those suffixes.
+   ================================ ================================================================
 
 BM25 and embedding points use different Qdrant vector types. Switching
 ``qdrant_ranker``, or changing ``embed_model``, needs a new
@@ -130,17 +136,20 @@ Qdrant backend the FST
 turns each chunk into a BM25 sparse vector. With OpenSearch it sends the
 chunk text and does not build that vector. No embedding server is contacted.
 PDF text is extracted in the FST process with Poppler (``poppler-cpp``).
-When ``qdrant_docling`` is set, each FST also sends that PDF to the Docling
-Serve at that URL and indexes the Markdown it returns. The URL is used by
+When ``qdrant_docling`` is set, each FST sends the selected files to the
+Docling Serve at that URL and indexes the Markdown it returns. The URL is used by
 the FST, so ``http://127.0.0.1:5001`` is the Docling process on the same
-host. Docling is asked for pages 1–32, with OCR for bitmap pages and tables
-in fast mode. The file is indexed only when Docling returns ``success`` or
-``partial_success``. A timeout, a connection failure, or any other error
-leaves the checksum out of the catalog, so a later scan tries again. An
-empty Markdown result is a completed conversion and is recorded as no text.
-A ``docx`` is sent only when the built-in reader finds no text. An empty
-``qdrant_docling`` leaves both on
-the built-in readers. Files already recorded in the catalog are not sent.
+host. Docling is asked for pages 1–32 of a PDF, with OCR for bitmap pages
+and tables in fast mode. With no ``qdrant_docling_suffixes`` every PDF is
+sent, and a docx is sent only when the built-in reader finds no text.
+``*`` sends every indexed file. A comma-separated list sends only those
+suffixes, and the built-in readers handle the rest. A file sent to Docling
+is indexed only when Docling returns ``success`` or ``partial_success``.
+A timeout, a connection failure, or any other error leaves the checksum
+out of the catalog, so a later scan tries again. An empty Markdown result
+is a completed conversion and is recorded as no text. An empty
+``qdrant_docling`` leaves extraction on the built-in readers. Files already
+recorded in the catalog are not sent.
 PNG, JPEG, TIFF, GIF, BMP, and WebP images are recognized with Tesseract
 (``eng`` traineddata) and indexed as text. The long edge is scaled to at most
 2000 pixels before recognition. The scan still runs, by default every

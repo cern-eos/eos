@@ -71,14 +71,14 @@ ConvertUrl(std::string endpoint)
 }
 
 std::string
-UploadName(std::string_view filename, bool pdf)
+UploadName(std::string_view filename, std::string_view suffix)
 {
   const auto slash = filename.find_last_of('/');
   std::string name(slash == std::string_view::npos ? filename
                                                    : filename.substr(slash + 1));
 
   if (name.empty()) {
-    name = pdf ? "document.pdf" : "document.docx";
+    name = suffix.empty() ? "document.bin" : "document." + std::string(suffix);
   }
 
   for (char& c : name) {
@@ -88,6 +88,80 @@ UploadName(std::string_view filename, bool pdf)
   }
 
   return name;
+}
+
+std::string
+DoclingFormat(std::string_view suffix)
+{
+  if (suffix == "pdf" || suffix == "docx" || suffix == "doc" || suffix == "pptx" ||
+      suffix == "ppt" || suffix == "odt" || suffix == "odp" || suffix == "rtf") {
+    return std::string(suffix);
+  }
+
+  if (suffix == "html" || suffix == "htm") {
+    return "html";
+  }
+
+  if (suffix == "md" || suffix == "markdown") {
+    return "md";
+  }
+
+  if (suffix == "tex" || suffix == "latex" || suffix == "ltx") {
+    return "latex";
+  }
+
+  if (suffix == "png" || suffix == "jpg" || suffix == "jpeg" || suffix == "tif" ||
+      suffix == "tiff" || suffix == "gif" || suffix == "bmp" || suffix == "webp") {
+    return "image";
+  }
+
+  return {};
+}
+
+const char*
+ContentType(std::string_view suffix)
+{
+  if (suffix == "pdf") {
+    return "application/pdf";
+  }
+
+  if (suffix == "docx") {
+    return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  }
+
+  if (suffix == "pptx") {
+    return "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+  }
+
+  if (suffix == "png") {
+    return "image/png";
+  }
+
+  if (suffix == "jpg" || suffix == "jpeg") {
+    return "image/jpeg";
+  }
+
+  if (suffix == "gif") {
+    return "image/gif";
+  }
+
+  if (suffix == "tif" || suffix == "tiff") {
+    return "image/tiff";
+  }
+
+  if (suffix == "bmp") {
+    return "image/bmp";
+  }
+
+  if (suffix == "webp") {
+    return "image/webp";
+  }
+
+  if (suffix == "html" || suffix == "htm") {
+    return "text/html";
+  }
+
+  return "application/octet-stream";
 }
 
 void
@@ -100,7 +174,7 @@ AddField(curl_mime* mime, const char* name, const char* value)
 
 bool
 PostDocling(const std::string& url, const std::string& name, std::string_view bytes,
-            bool pdf, bool limitPages, long& status, std::string& response,
+            std::string_view suffix, bool limitPages, long& status, std::string& response,
             std::string& error)
 {
   CURL* easy = curl_easy_init();
@@ -119,13 +193,11 @@ PostDocling(const std::string& url, const std::string& name, std::string_view by
   }
 
   curl_slist* headers = curl_slist_append(nullptr, "Accept: application/json");
-  const char* contentType =
-      pdf ? "application/pdf"
-          : "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  const std::string format = DoclingFormat(suffix);
   curl_mimepart* file = curl_mime_addpart(mime);
   curl_mime_name(file, "files");
   curl_mime_filename(file, name.c_str());
-  curl_mime_type(file, contentType);
+  curl_mime_type(file, ContentType(suffix));
 
   if (bytes.empty()) {
     curl_mime_data(file, "", 0);
@@ -133,7 +205,10 @@ PostDocling(const std::string& url, const std::string& name, std::string_view by
     curl_mime_data(file, bytes.data(), static_cast<curl_off_t>(bytes.size()));
   }
 
-  AddField(mime, "from_formats", pdf ? "pdf" : "docx");
+  if (!format.empty()) {
+    AddField(mime, "from_formats", format.c_str());
+  }
+
   AddField(mime, "to_formats", "md");
   AddField(mime, "do_ocr", "true");
   AddField(mime, "force_ocr", "false");
@@ -205,8 +280,8 @@ DoclingMarkdownFromResponse(std::string_view body, std::string& markdown,
 
 bool
 FetchDoclingMarkdown(const std::string& endpoint, std::string_view filename,
-                     std::string_view bytes, bool pdf, std::string& markdown,
-                     std::string& error)
+                     std::string_view bytes, std::string_view suffix,
+                     std::string& markdown, std::string& error)
 {
   markdown.clear();
 
@@ -216,18 +291,19 @@ FetchDoclingMarkdown(const std::string& endpoint, std::string_view filename,
   }
 
   const std::string url = ConvertUrl(endpoint);
-  const std::string name = UploadName(filename, pdf);
+  const std::string name = UploadName(filename, suffix);
+  const bool pdf = suffix == "pdf";
   long status = 0;
   std::string response;
 
-  if (!PostDocling(url, name, bytes, pdf, pdf, status, response, error)) {
+  if (!PostDocling(url, name, bytes, suffix, pdf, status, response, error)) {
     return false;
   }
 
   // Some Docling releases reject the repeated page_range field. The whole
   // document still fits the caller's timeout, so try once without the range.
   if (status == 422 && pdf &&
-      !PostDocling(url, name, bytes, pdf, false, status, response, error)) {
+      !PostDocling(url, name, bytes, suffix, false, status, response, error)) {
     return false;
   }
 

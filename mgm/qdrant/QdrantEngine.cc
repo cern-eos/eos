@@ -210,6 +210,8 @@ QdrantEngine::QdrantEngine(Config config, const eos::QdbContactDetails& qdb)
 
   mConfig.endpoint = trimSlash(mConfig.endpoint);
   mConfig.docling = trimSlash(mConfig.docling);
+  mConfig.doclingSuffixes =
+      eos::common::CanonicalDoclingSuffixes(mConfig.doclingSuffixes);
 
   if (!mConfig.embedEndpoint.empty() &&
       mConfig.embedEndpoint.find("://") == std::string::npos) {
@@ -356,6 +358,7 @@ QdrantEngine::PublishEnabled(const std::string& mode)
   store(eos::common::kQdrantFieldRanker, mConfig.ranker);
   store(eos::common::kQdrantFieldBackend, mConfig.backend);
   store(eos::common::kQdrantFieldDocling, mConfig.docling);
+  store(eos::common::kQdrantFieldDoclingSuffixes, mConfig.doclingSuffixes);
 
   if (present.empty()) {
     return;

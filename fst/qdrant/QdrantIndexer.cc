@@ -34,7 +34,6 @@
 #include "qclient/Reply.hh"
 #include "qclient/structures/QHash.hh"
 #include <algorithm>
-#include <cctype>
 #include <cerrno>
 #include <chrono>
 #include <cstdlib>
@@ -262,6 +261,8 @@ QdrantIndexer::Refresh()
     mBackend = eos::common::CanonicalBackend(
         eos::common::QdrantConfigField(fields, eos::common::kQdrantFieldBackend));
     mDocling = eos::common::QdrantConfigField(fields, eos::common::kQdrantFieldDocling);
+    mDoclingSuffixes =
+        eos::common::QdrantConfigField(fields, eos::common::kQdrantFieldDoclingSuffixes);
   } catch (const std::exception& e) {
     eos_static_debug("msg=\"qdrant indexer config lookup failed\" emsg=\"%s\"", e.what());
     const std::lock_guard<std::mutex> lock(mMutex);
@@ -589,30 +590,14 @@ QdrantIndexer::Run(ThreadAssistant& assistant)
       }
 
       std::string text = eos::common::ExtractDocumentText(job.lfn, bytes);
-      const auto endsWith = [](std::string_view value, std::string_view suffix) {
-        if (value.size() < suffix.size()) {
-          return false;
-        }
+      const std::string suffix = eos::common::DocumentSuffix(job.lfn);
 
-        for (size_t i = 0; i < suffix.size(); ++i) {
-          const auto left =
-              static_cast<unsigned char>(value[value.size() - suffix.size() + i]);
-          const auto right = static_cast<unsigned char>(suffix[i]);
-
-          if (std::tolower(left) != std::tolower(right)) {
-            return false;
-          }
-        }
-
-        return true;
-      };
-      const bool pdf = endsWith(job.lfn, ".pdf");
-
-      if (!mDocling.empty() && (pdf || (endsWith(job.lfn, ".docx") && text.empty()))) {
+      if (!mDocling.empty() &&
+          eos::common::DoclingApplies(mDoclingSuffixes, suffix, text.empty())) {
         std::string markdown;
         std::string doclingError;
 
-        if (!eos::common::FetchDoclingMarkdown(mDocling, job.lfn, bytes, pdf, markdown,
+        if (!eos::common::FetchDoclingMarkdown(mDocling, job.lfn, bytes, suffix, markdown,
                                                doclingError)) {
           retry(doclingError.empty() ? "docling extract failed" : doclingError);
           continue;

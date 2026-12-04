@@ -2003,6 +2003,7 @@ public:
   std::string mQdrantRanker = "bm25";    ///< bm25 (default) or embed
   std::string mQdrantBackend = "qdrant"; ///< qdrant (default) or opensearch
   std::string mQdrantDocling;            ///< Docling Serve base URL, empty skips it
+  std::string mQdrantDoclingSuffixes;    ///< `*`, a suffix list, or empty for the default
   int mQdrantOverfetch = 5;              ///< Neighbors requested per result returned
   uint64_t mQdrantMaxBytes = 32ull * 1024ull * 1024ull; ///< Largest indexed file
   std::unique_ptr<HttpServer> mHttpd;                   ///<  Http daemon if available

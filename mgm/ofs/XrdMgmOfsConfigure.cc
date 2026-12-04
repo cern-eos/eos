@@ -735,6 +735,30 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
           }
         }
 
+        if (!strcmp("qdrant_docling_suffixes", var)) {
+          std::string suffixes;
+          bool any = false;
+
+          while ((val = Config.GetWord())) {
+            any = true;
+
+            if (!suffixes.empty()) {
+              suffixes.push_back(',');
+            }
+
+            suffixes += val;
+          }
+
+          if (!any) {
+            Eroute.Emsg("Config", "argument for qdrant_docling_suffixes is invalid");
+            NoGo = 1;
+          } else {
+            mQdrantDoclingSuffixes = suffixes;
+            Eroute.Say("=====> mgmofs.qdrant_docling_suffixes : ",
+                       mQdrantDoclingSuffixes.c_str());
+          }
+        }
+
         if (!strcmp("qdrant_backend", var)) {
           if (!(val = Config.GetWord())) {
             Eroute.Emsg("Config", "argument for qdrant_backend is invalid");
@@ -2358,6 +2382,7 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
     qdrant.ranker = mQdrantRanker;
     qdrant.backend = mQdrantBackend;
     qdrant.docling = mQdrantDocling;
+    qdrant.doclingSuffixes = mQdrantDoclingSuffixes;
     qdrant.overfetch = mQdrantOverfetch;
     qdrant.maxBytes = mQdrantMaxBytes;
     eos_static_info("%s", "msg=\"starting qdrant engine\"");

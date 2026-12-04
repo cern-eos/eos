@@ -115,6 +115,7 @@ private:
   std::string mRanker = "bm25";
   std::string mBackend = "qdrant";
   std::string mDocling;
+  std::string mDoclingSuffixes;
 };
 
 EOSFSTNAMESPACE_END

@@ -23,6 +23,7 @@
 
 #pragma once
 #include "common/Namespace.hh"
+#include <cctype>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -49,6 +50,7 @@ inline constexpr char kQdrantFieldEmbedToken[] = "embed-token";
 inline constexpr char kQdrantFieldRanker[] = "ranker";
 inline constexpr char kQdrantFieldBackend[] = "backend";
 inline constexpr char kQdrantFieldDocling[] = "docling";
+inline constexpr char kQdrantFieldDoclingSuffixes[] = "docling-suffixes";
 inline constexpr char kIndexBackendQdrant[] = "qdrant";
 inline constexpr char kIndexBackendOpenSearch[] = "opensearch";
 inline constexpr char kQdrantQueueKey[] = "eos-qdrant-index";
@@ -92,6 +94,116 @@ CanonicalBackend(std::string_view backend)
 {
   return IsOpenSearchBackend(backend) ? std::string(kIndexBackendOpenSearch)
                                       : std::string(kIndexBackendQdrant);
+}
+
+//! Final suffix of `path`, without the dot, in lower case.
+inline std::string
+DocumentSuffix(std::string_view path)
+{
+  const auto slash = path.find_last_of('/');
+
+  if (slash != std::string_view::npos) {
+    path.remove_prefix(slash + 1);
+  }
+
+  const auto dot = path.find_last_of('.');
+
+  if (dot == std::string_view::npos || dot + 1 >= path.size()) {
+    return {};
+  }
+
+  std::string suffix(path.substr(dot + 1));
+
+  for (char& c : suffix) {
+    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  }
+
+  return suffix;
+}
+
+//! `*` or a comma-separated suffix list. Empty stays empty, which selects the
+//! built-in Docling policy.
+inline std::string
+CanonicalDoclingSuffixes(std::string_view raw)
+{
+  std::string out;
+  std::string token;
+
+  auto flush = [&]() {
+    while (!token.empty() && token.front() == '.') {
+      token.erase(token.begin());
+    }
+
+    for (char& c : token) {
+      c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+
+    if (token == "*") {
+      out = "*";
+    } else if (!token.empty() && out != "*") {
+      if (!out.empty()) {
+        out.push_back(',');
+      }
+
+      out += token;
+    }
+
+    token.clear();
+  };
+
+  for (char c : raw) {
+    if (c == ',' || c == ';' || std::isspace(static_cast<unsigned char>(c))) {
+      flush();
+    } else {
+      token.push_back(c);
+    }
+  }
+
+  flush();
+  return out;
+}
+
+//! True when this file must be converted by Docling. An empty selector sends
+//! every pdf, and a docx only when the built-in extract is empty. `*` sends
+//! every file. Any other selector sends only the listed suffixes.
+inline bool
+DoclingApplies(std::string_view selector, std::string_view suffix, bool builtInEmpty)
+{
+  std::string lower(suffix);
+
+  for (char& c : lower) {
+    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  }
+
+  const std::string normalized = CanonicalDoclingSuffixes(selector);
+
+  if (normalized.empty()) {
+    return lower == "pdf" || (lower == "docx" && builtInEmpty);
+  }
+
+  if (normalized == "*") {
+    return true;
+  }
+
+  size_t pos = 0;
+
+  while (pos < normalized.size()) {
+    const auto comma = normalized.find(',', pos);
+    const auto token = normalized.substr(
+        pos, comma == std::string::npos ? std::string::npos : comma - pos);
+
+    if (token == lower) {
+      return true;
+    }
+
+    if (comma == std::string::npos) {
+      break;
+    }
+
+    pos = comma + 1;
+  }
+
+  return false;
 }
 
 //! Value of `field` in an HGETALL reply, or empty when the field is absent.
