@@ -191,6 +191,8 @@ QdrantEngine::QdrantEngine(Config config, const eos::QdbContactDetails& qdb)
     mConfig.maxBytes = eos::common::kQdrantDefaultMaxBytes;
   }
 
+  mConfig.backend = eos::common::CanonicalBackend(mConfig.backend);
+
   auto trimSlash = [](std::string value) {
     while (!value.empty() && value.back() == '/') {
       value.pop_back();
@@ -227,6 +229,7 @@ QdrantEngine::QdrantEngine(Config config, const eos::QdbContactDetails& qdb)
   settings.embedEndpoint = mConfig.embedEndpoint;
   settings.embedModel = mConfig.embedModel;
   settings.embedToken = mConfig.embedToken;
+  settings.backend = mConfig.backend;
   mClient.Update(std::move(settings));
 }
 
@@ -320,6 +323,7 @@ QdrantEngine::PublishEnabled(bool enabled)
   store(eos::common::kQdrantFieldEmbedModel, mConfig.embedModel);
   store(eos::common::kQdrantFieldEmbedToken, mConfig.embedToken);
   store(eos::common::kQdrantFieldRanker, mConfig.ranker);
+  store(eos::common::kQdrantFieldBackend, mConfig.backend);
 
   if (present.empty()) {
     return;
@@ -622,14 +626,20 @@ QdrantEngine::Search(const eos::common::VirtualIdentity& vid, const std::string&
   std::string response;
 
   if (bm25) {
-    const auto vector = eos::common::Bm25AsciiVector(query, true);
+    if (eos::common::IsOpenSearchBackend(mConfig.backend)) {
+      if (!mClient.SearchSparse({}, ask, status, response, error, query)) {
+        return finish(EAGAIN, error.empty() ? "bm25 search failed" : error);
+      }
+    } else {
+      const auto vector = eos::common::Bm25AsciiVector(query, true);
 
-    if (vector.indices.empty()) {
-      return finish(EINVAL, "query has no indexable terms");
-    }
+      if (vector.indices.empty()) {
+        return finish(EINVAL, "query has no indexable terms");
+      }
 
-    if (!mClient.SearchSparse(vector, ask, status, response, error)) {
-      return finish(EAGAIN, error.empty() ? "bm25 search failed" : error);
+      if (!mClient.SearchSparse(vector, ask, status, response, error)) {
+        return finish(EAGAIN, error.empty() ? "bm25 search failed" : error);
+      }
     }
   } else {
     const auto vector = mClient.Embed(query, error);
@@ -652,7 +662,10 @@ QdrantEngine::Search(const eos::common::VirtualIdentity& vid, const std::string&
   }
 
   if (status < 200 || status >= 300) {
-    return finish(EAGAIN, "Qdrant returned HTTP " + std::to_string(status));
+    const char* service =
+        eos::common::IsOpenSearchBackend(mConfig.backend) ? "OpenSearch" : "Qdrant";
+    return finish(EAGAIN,
+                  std::string(service) + " returned HTTP " + std::to_string(status));
   }
 
   auto candidates = ParseSearchHits(response, error);

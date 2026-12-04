@@ -44,6 +44,9 @@ inline constexpr char kQdrantFieldEmbedEndpoint[] = "embed-endpoint";
 inline constexpr char kQdrantFieldEmbedModel[] = "embed-model";
 inline constexpr char kQdrantFieldEmbedToken[] = "embed-token";
 inline constexpr char kQdrantFieldRanker[] = "ranker";
+inline constexpr char kQdrantFieldBackend[] = "backend";
+inline constexpr char kIndexBackendQdrant[] = "qdrant";
+inline constexpr char kIndexBackendOpenSearch[] = "opensearch";
 inline constexpr char kQdrantQueueKey[] = "eos-qdrant-index";
 inline constexpr char kQdrantCatalogKey[] = "eos-qdrant-catalog";
 inline constexpr char kQdrantClaimKey[] = "eos-qdrant-claim";
@@ -59,6 +62,20 @@ inline constexpr size_t kQdrantMaxChunks = 64;
 
 //! Bytes inspected when a file has no recognized suffix.
 inline constexpr size_t kQdrantPlainTextSample = 8192;
+
+//! `opensearch` when that backend is selected. Anything else is Qdrant.
+inline bool
+IsOpenSearchBackend(std::string_view backend)
+{
+  return backend == kIndexBackendOpenSearch;
+}
+
+inline std::string
+CanonicalBackend(std::string_view backend)
+{
+  return IsOpenSearchBackend(backend) ? std::string(kIndexBackendOpenSearch)
+                                      : std::string(kIndexBackendQdrant);
+}
 
 //! Value of `field` in an HGETALL reply, or empty when the field is absent.
 inline std::string

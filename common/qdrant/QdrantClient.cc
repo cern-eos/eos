@@ -22,6 +22,7 @@
  ************************************************************************/
 
 #include "common/qdrant/QdrantClient.hh"
+#include "common/qdrant/DocumentIndex.hh"
 #include <cctype>
 #include <cstdio>
 #include <curl/curl.h>
@@ -85,11 +86,84 @@ BearerPrefix(const std::string& value)
   return true;
 }
 
+std::string
+Base64(const std::string& value)
+{
+  static constexpr char kAlphabet[] =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string out;
+  out.reserve(((value.size() + 2) / 3) * 4);
+  unsigned buffer = 0;
+  int bits = 0;
+
+  for (unsigned char byte : value) {
+    buffer = (buffer << 8) | byte;
+    bits += 8;
+
+    while (bits >= 6) {
+      bits -= 6;
+      out.push_back(kAlphabet[(buffer >> bits) & 0x3f]);
+    }
+  }
+
+  if (bits > 0) {
+    const unsigned mask = (1u << bits) - 1u;
+    out.push_back(kAlphabet[(buffer & mask) << (6 - bits)]);
+  }
+
+  while (out.size() % 4 != 0) {
+    out.push_back('=');
+  }
+
+  return out;
+}
+
+bool
+StartsWithIgnoreCase(const std::string& value, const char* prefix)
+{
+  const size_t length = std::char_traits<char>::length(prefix);
+
+  if (value.size() < length) {
+    return false;
+  }
+
+  for (size_t i = 0; i < length; ++i) {
+    if (std::tolower(static_cast<unsigned char>(value[i])) !=
+        std::tolower(static_cast<unsigned char>(prefix[i]))) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+std::string
+OpenSearchAuthorization(const std::string& apiKey)
+{
+  if (apiKey.empty() || StartsWithIgnoreCase(apiKey, "basic ") ||
+      StartsWithIgnoreCase(apiKey, "bearer ") ||
+      StartsWithIgnoreCase(apiKey, "apikey ")) {
+    return apiKey;
+  }
+
+  if (apiKey.find(':') != std::string::npos) {
+    return "Basic " + Base64(apiKey);
+  }
+
+  return "ApiKey " + apiKey;
+}
+
 bool
 HttpCall(const std::string& method, const std::string& url, const std::string& apiKey,
          const std::string& request, long timeoutSec, long& status, std::string& response,
-         std::string& error, const std::string& authorization = {})
+         std::string& error, const std::string& authorization = {},
+         const std::string& contentType = "application/json",
+         bool apiKeyIsAuthorization = false)
 {
+  const std::string openSearchAuth =
+      apiKeyIsAuthorization ? OpenSearchAuthorization(apiKey) : std::string();
+  const std::string& effectiveAuth =
+      apiKeyIsAuthorization ? openSearchAuth : authorization;
   CurlSession curl;
 
   if (curl.easy == nullptr) {
@@ -97,19 +171,25 @@ HttpCall(const std::string& method, const std::string& url, const std::string& a
     return false;
   }
 
-  curl.headers = curl_slist_append(curl.headers, "Content-Type: application/json");
+  const std::string typeHeader = "Content-Type: " + contentType;
+  curl.headers = curl_slist_append(curl.headers, typeHeader.c_str());
   curl.headers = curl_slist_append(curl.headers, "Accept: application/json");
   std::string keyHeader;
   std::string authHeader;
 
-  if (!apiKey.empty()) {
+  if (!apiKey.empty() && !apiKeyIsAuthorization) {
     keyHeader = "api-key: " + apiKey;
     curl.headers = curl_slist_append(curl.headers, keyHeader.c_str());
   }
 
-  if (!authorization.empty()) {
-    authHeader = BearerPrefix(authorization) ? "Authorization: " + authorization
-                                             : "Authorization: Bearer " + authorization;
+  if (!effectiveAuth.empty()) {
+    if (apiKeyIsAuthorization) {
+      authHeader = "Authorization: " + effectiveAuth;
+    } else {
+      authHeader = BearerPrefix(effectiveAuth) ? "Authorization: " + effectiveAuth
+                                               : "Authorization: Bearer " + effectiveAuth;
+    }
+
     curl.headers = curl_slist_append(curl.headers, authHeader.c_str());
   }
 
@@ -220,10 +300,13 @@ QdrantClient::Update(Settings settings)
 
   if (settings.endpoint != mSettings.endpoint ||
       settings.collection != mSettings.collection ||
-      settings.embedModel != mSettings.embedModel) {
+      settings.embedModel != mSettings.embedModel ||
+      settings.backend != mSettings.backend) {
     mReady = false;
     mSparseReady = false;
+    mOpenSearchReady = false;
     mDim = 0;
+    mOpenSearchDim = 0;
   }
 
   mSettings = std::move(settings);
@@ -310,6 +393,11 @@ bool
 QdrantClient::DeleteFile(uint64_t fid, std::string& error)
 {
   const Settings settings = CopySettings();
+
+  if (IsOpenSearchBackend(settings.backend)) {
+    return OpenSearchDelete(fid, error);
+  }
+
   Json::Value match;
   match["value"] = std::to_string(fid);
   Json::Value clause;
@@ -351,6 +439,10 @@ QdrantClient::Upsert(uint64_t fid, const std::string& checksum,
   }
 
   const Settings settings = CopySettings();
+
+  if (IsOpenSearchBackend(settings.backend)) {
+    return OpenSearchUpsert(fid, checksum, chunks, &vectors, settings.embedModel, error);
+  }
 
   if (!EnsureCollection(settings, vectors.front(), error)) {
     return false;
@@ -403,6 +495,11 @@ QdrantClient::Search(const std::vector<float>& vector, int limit, long& status,
                      std::string& body, std::string& error)
 {
   const Settings settings = CopySettings();
+
+  if (IsOpenSearchBackend(settings.backend)) {
+    return OpenSearchSearch({}, &vector, limit, status, body, error);
+  }
+
   Json::Value requestVector(Json::arrayValue);
 
   for (float value : vector) {
@@ -464,6 +561,14 @@ QdrantClient::UpsertSparse(uint64_t fid, const std::string& checksum,
                            const std::vector<std::string>& chunks,
                            const std::vector<SparseVector>& vectors, std::string& error)
 {
+  {
+    const Settings settings = CopySettings();
+
+    if (IsOpenSearchBackend(settings.backend)) {
+      return OpenSearchUpsert(fid, checksum, chunks, nullptr, kQdrantBm25Ranker, error);
+    }
+  }
+
   if (chunks.empty() || chunks.size() != vectors.size()) {
     error = "chunk and vector counts differ";
     return false;
@@ -535,8 +640,17 @@ QdrantClient::UpsertSparse(uint64_t fid, const std::string& checksum,
 
 bool
 QdrantClient::SearchSparse(const SparseVector& vector, int limit, long& status,
-                           std::string& body, std::string& error)
+                           std::string& body, std::string& error,
+                           const std::string& query)
 {
+  {
+    const Settings settings = CopySettings();
+
+    if (IsOpenSearchBackend(settings.backend)) {
+      return OpenSearchSearch(query, nullptr, limit, status, body, error);
+    }
+  }
+
   if (vector.indices.empty() || vector.indices.size() != vector.values.size()) {
     error = "query has no indexable terms";
     return false;
@@ -564,6 +678,420 @@ QdrantClient::SearchSparse(const SparseVector& vector, int limit, long& status,
       JoinUrl(settings.endpoint, "/collections/" + settings.collection + "/points/query");
   return HttpCall("POST", url, settings.apiKey, JsonString(request), 30, status, body,
                   error);
+}
+
+namespace {
+
+std::string
+OpenSearchIndexName(std::string name)
+{
+  for (char& c : name) {
+    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  }
+
+  return name.empty() ? std::string("eos") : name;
+}
+
+Json::Value
+OpenSearchProperties(int dimension)
+{
+  Json::Value properties;
+  properties["fileid"]["type"] = "keyword";
+  properties["chunk"]["type"] = "integer";
+  properties["checksum"]["type"] = "keyword";
+  properties["model"]["type"] = "keyword";
+  properties["text"]["type"] = "text";
+
+  if (dimension > 0) {
+    Json::Value vector;
+    vector["type"] = "knn_vector";
+    vector["dimension"] = dimension;
+    vector["method"]["name"] = "hnsw";
+    vector["method"]["space_type"] = "cosinesimil";
+    vector["method"]["engine"] = "lucene";
+    properties["vector"] = vector;
+  }
+
+  return properties;
+}
+
+bool
+OpenSearchCall(const std::string& method, const std::string& url,
+               const QdrantClient::Settings& settings, const std::string& request,
+               long timeoutSec, long& status, std::string& response, std::string& error,
+               const std::string& contentType = "application/json")
+{
+  return HttpCall(method, url, settings.apiKey, request, timeoutSec, status, response,
+                  error, {}, contentType, true);
+}
+
+int
+OpenSearchVectorDimension(const std::string& body)
+{
+  Json::Value root;
+  Json::CharReaderBuilder builder;
+  std::string parseError;
+  std::istringstream in(body);
+
+  if (!Json::parseFromStream(builder, in, &root, &parseError) || !root.isObject()) {
+    return 0;
+  }
+
+  for (const auto& name : root.getMemberNames()) {
+    const Json::Value& properties = root[name]["mappings"]["properties"];
+
+    if (properties.isMember("vector") && properties["vector"].isMember("dimension")) {
+      return properties["vector"]["dimension"].asInt();
+    }
+  }
+
+  return 0;
+}
+
+std::string
+QdrantShapedHits(const std::string& body, std::string& error)
+{
+  Json::Value root;
+  Json::CharReaderBuilder builder;
+  std::string parseError;
+  std::istringstream in(body);
+
+  if (!Json::parseFromStream(builder, in, &root, &parseError)) {
+    error = "OpenSearch returned invalid JSON";
+    return {};
+  }
+
+  Json::Value result(Json::arrayValue);
+  const Json::Value& hits = root["hits"]["hits"];
+
+  if (hits.isArray()) {
+    for (const Json::Value& hit : hits) {
+      Json::Value item;
+      item["score"] = hit.isMember("_score") ? hit["_score"] : Json::Value(0);
+      item["payload"] = hit["_source"];
+      result.append(item);
+    }
+  }
+
+  Json::Value shaped;
+  shaped["result"] = result;
+  return JsonString(shaped);
+}
+
+} // namespace
+
+bool
+QdrantClient::EnsureOpenSearch(const Settings& settings, int dimension,
+                               std::string& error)
+{
+  const std::lock_guard<std::mutex> lock(mMutex);
+
+  if (mOpenSearchReady && (dimension <= 0 || mOpenSearchDim == dimension)) {
+    return true;
+  }
+
+  if (mOpenSearchReady && mOpenSearchDim > 0 && dimension > 0 &&
+      mOpenSearchDim != dimension) {
+    error = "embedding dimension does not match the OpenSearch index";
+    return false;
+  }
+
+  const std::string index = OpenSearchIndexName(settings.collection);
+  const std::string url = JoinUrl(settings.endpoint, "/" + index);
+  long status = 0;
+  std::string response;
+
+  if (!OpenSearchCall("GET", url, settings, {}, 30, status, response, error)) {
+    return false;
+  }
+
+  const bool exists = status >= 200 && status < 300;
+  int existingDim = exists ? OpenSearchVectorDimension(response) : 0;
+
+  if (!exists && status != 404) {
+    error = "failed to read OpenSearch index: HTTP " + std::to_string(status);
+    return false;
+  }
+
+  if (exists && existingDim > 0 && dimension > 0 && existingDim != dimension) {
+    error = "embedding dimension does not match the OpenSearch index";
+    return false;
+  }
+
+  bool createdWithVector = false;
+
+  if (!exists) {
+    Json::Value body;
+    body["settings"]["index"]["knn"] = true;
+    body["mappings"]["properties"] = OpenSearchProperties(dimension);
+
+    if (!OpenSearchCall("PUT", url, settings, JsonString(body), 30, status, response,
+                        error)) {
+      return false;
+    }
+
+    const bool already =
+        status == 400 &&
+        response.find("resource_already_exists_exception") != std::string::npos;
+
+    if (already) {
+      if (!OpenSearchCall("GET", url, settings, {}, 30, status, response, error)) {
+        return false;
+      }
+
+      if (status < 200 || status >= 300) {
+        error = "failed to read OpenSearch index: HTTP " + std::to_string(status);
+        return false;
+      }
+
+      existingDim = OpenSearchVectorDimension(response);
+    } else if (status < 200 || status >= 300) {
+      error = "failed to create OpenSearch index: HTTP " + std::to_string(status);
+      return false;
+    } else {
+      createdWithVector = dimension > 0;
+    }
+  }
+
+  if (dimension > 0 && existingDim > 0 && existingDim != dimension) {
+    error = "embedding dimension does not match the OpenSearch index";
+    return false;
+  }
+
+  if (dimension > 0 && existingDim == 0 && !createdWithVector) {
+    Json::Value body;
+    body["properties"]["vector"] = OpenSearchProperties(dimension)["vector"];
+
+    if (!OpenSearchCall("PUT", url + "/_mapping", settings, JsonString(body), 30, status,
+                        response, error)) {
+      return false;
+    }
+
+    if (status < 200 || status >= 300) {
+      error = "failed to add OpenSearch vector field: HTTP " + std::to_string(status);
+      return false;
+    }
+  }
+
+  mOpenSearchReady = true;
+
+  if (dimension > 0) {
+    mOpenSearchDim = dimension;
+  } else if (existingDim > 0) {
+    mOpenSearchDim = existingDim;
+  }
+
+  return true;
+}
+
+bool
+QdrantClient::OpenSearchDelete(uint64_t fid, std::string& error)
+{
+  const Settings settings = CopySettings();
+  const std::string index = OpenSearchIndexName(settings.collection);
+  Json::Value body;
+  body["query"]["term"]["fileid"] = std::to_string(fid);
+  long status = 0;
+  std::string response;
+  const std::string url =
+      JoinUrl(settings.endpoint,
+              "/" + index + "/_delete_by_query?conflicts=proceed&refresh=true");
+
+  if (!OpenSearchCall("POST", url, settings, JsonString(body), 60, status, response,
+                      error)) {
+    return false;
+  }
+
+  if (status == 404) {
+    return true;
+  }
+
+  if (status < 200 || status >= 300) {
+    error = "OpenSearch delete returned HTTP " + std::to_string(status);
+    return false;
+  }
+
+  Json::Value root;
+  Json::CharReaderBuilder builder;
+  std::string parseError;
+  std::istringstream in(response);
+
+  if (!Json::parseFromStream(builder, in, &root, &parseError)) {
+    error = "OpenSearch returned invalid JSON";
+    return false;
+  }
+
+  if (root.get("timed_out", false).asBool() ||
+      (root["failures"].isArray() && !root["failures"].empty())) {
+    error = "OpenSearch delete did not finish";
+    return false;
+  }
+
+  return true;
+}
+
+bool
+QdrantClient::OpenSearchUpsert(uint64_t fid, const std::string& checksum,
+                               const std::vector<std::string>& chunks,
+                               const std::vector<std::vector<float>>* vectors,
+                               const std::string& model, std::string& error)
+{
+  if (vectors != nullptr && chunks.size() != vectors->size()) {
+    error = "chunk and vector counts differ";
+    return false;
+  }
+
+  const Settings settings = CopySettings();
+  const int dimension = vectors == nullptr || vectors->empty()
+                            ? 0
+                            : static_cast<int>(vectors->front().size());
+
+  if (!EnsureOpenSearch(settings, dimension, error)) {
+    return false;
+  }
+
+  std::string bulk;
+
+  for (size_t i = 0; i < chunks.size(); ++i) {
+    if (chunks[i].empty()) {
+      continue;
+    }
+
+    if (vectors != nullptr && (*vectors)[i].empty()) {
+      error = "embedding is empty";
+      return false;
+    }
+
+    Json::Value action;
+    action["index"]["_id"] = PointId(fid, static_cast<uint32_t>(i));
+    Json::Value doc;
+    doc["fileid"] = std::to_string(fid);
+    doc["chunk"] = static_cast<Json::UInt>(i);
+    doc["checksum"] = checksum;
+    doc["model"] = model;
+    doc["text"] = chunks[i];
+
+    if (vectors != nullptr) {
+      Json::Value vector(Json::arrayValue);
+
+      for (float value : (*vectors)[i]) {
+        vector.append(value);
+      }
+
+      doc["vector"] = vector;
+    }
+
+    bulk += JsonString(action);
+    bulk += '\n';
+    bulk += JsonString(doc);
+    bulk += '\n';
+  }
+
+  if (bulk.empty()) {
+    return true;
+  }
+
+  const std::string index = OpenSearchIndexName(settings.collection);
+  long status = 0;
+  std::string response;
+  const std::string url = JoinUrl(settings.endpoint, "/" + index + "/_bulk?refresh=true");
+
+  if (!OpenSearchCall("POST", url, settings, bulk, 120, status, response, error,
+                      "application/x-ndjson")) {
+    return false;
+  }
+
+  if (status < 200 || status >= 300) {
+    error = "OpenSearch upsert returned HTTP " + std::to_string(status);
+    return false;
+  }
+
+  Json::Value root;
+  Json::CharReaderBuilder builder;
+  std::string parseError;
+  std::istringstream in(response);
+
+  if (!Json::parseFromStream(builder, in, &root, &parseError)) {
+    error = "OpenSearch returned invalid JSON";
+    return false;
+  }
+
+  if (root.isMember("errors") && root["errors"].asBool() && root["items"].isArray()) {
+    for (const Json::Value& item : root["items"]) {
+      const Json::Value& indexItem = item["index"];
+
+      if (indexItem.isMember("error")) {
+        error = "OpenSearch upsert failed: " + indexItem["error"]["reason"].asString();
+        return false;
+      }
+    }
+
+    error = "OpenSearch upsert failed";
+    return false;
+  }
+
+  return true;
+}
+
+bool
+QdrantClient::OpenSearchSearch(const std::string& query, const std::vector<float>* vector,
+                               int limit, long& status, std::string& body,
+                               std::string& error)
+{
+  if (vector == nullptr && query.empty()) {
+    error = "opensearch query is empty";
+    return false;
+  }
+
+  if (vector != nullptr && vector->empty()) {
+    error = "embedding is empty";
+    return false;
+  }
+
+  const Settings settings = CopySettings();
+  Json::Value request;
+  Json::Value source(Json::arrayValue);
+  source.append("fileid");
+  source.append("chunk");
+  source.append("checksum");
+  source.append("text");
+  request["size"] = limit;
+  request["_source"] = source;
+
+  if (vector == nullptr) {
+    request["query"]["match"]["text"] = query;
+  } else {
+    Json::Value values(Json::arrayValue);
+
+    for (float value : *vector) {
+      values.append(value);
+    }
+
+    request["query"]["knn"]["vector"]["vector"] = values;
+    request["query"]["knn"]["vector"]["k"] = limit;
+  }
+
+  const std::string index = OpenSearchIndexName(settings.collection);
+  const std::string url = JoinUrl(settings.endpoint, "/" + index + "/_search");
+  std::string response;
+
+  if (!OpenSearchCall("POST", url, settings, JsonString(request), 30, status, response,
+                      error)) {
+    return false;
+  }
+
+  if (status == 404) {
+    body.clear();
+    return true;
+  }
+
+  if (status < 200 || status >= 300) {
+    error = "OpenSearch returned HTTP " + std::to_string(status);
+    return false;
+  }
+
+  body = QdrantShapedHits(response, error);
+  return error.empty();
 }
 
 EOSCOMMONNAMESPACE_END

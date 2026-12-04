@@ -108,6 +108,7 @@ private:
   std::string mEmbedModel;
   std::string mEmbedToken;
   std::string mRanker = "bm25";
+  std::string mBackend = "qdrant";
 };
 
 EOSFSTNAMESPACE_END

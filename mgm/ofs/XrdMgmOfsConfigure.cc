@@ -38,6 +38,7 @@
 #include "common/StringUtils.hh"
 #include "common/Utils.hh"
 #include "common/plugin_manager/PluginManager.hh"
+#include "common/qdrant/DocumentIndex.hh"
 #include "common/thread_id.hh"
 #include "grpc/GrpcRestGwServer.hh"
 #include "grpc/GrpcServer.hh"
@@ -103,15 +104,14 @@ extern XrdOucTrace gMgmOfsTrace;
 extern void xrdmgmofs_shutdown(int sig);
 extern void xrdmgmofs_coverage(int sig);
 
-namespace
-{
-std::string sVersionRegex {"v[0-9]+(\\.[0-9]+)+"};
+namespace {
+std::string sVersionRegex{"v[0-9]+(\\.[0-9]+)+"};
 }
 
 USE_EOSMGMNAMESPACE
 
-
-void xrdmgmofs_stack(int sig)
+void
+xrdmgmofs_stack(int sig)
 {
   using std::filesystem::perms;
   static time_t stacktime = 0;
@@ -129,8 +129,8 @@ void xrdmgmofs_stack(int sig)
     outf << out.str() << std::endl;
     std::cerr << out.str() << std::endl;
     outf.close();
-    std::filesystem::permissions(stackdump, perms::owner_read |
-                                 perms::owner_write | perms::group_read);
+    std::filesystem::permissions(stackdump, perms::owner_read | perms::owner_write |
+                                                perms::group_read);
   }
 
   if (sig == SIGUSR1) {
@@ -142,8 +142,8 @@ void xrdmgmofs_stack(int sig)
     std::set<pthread_t> tosignal = gOFS->mTracker.getInFlightThreads();
     outf << "# " << tosignal.size() << " threads in tracking" << std::endl;
     outf.close();
-    std::filesystem::permissions(stackdump, perms::owner_read |
-                                 perms::owner_write | perms::group_read);
+    std::filesystem::permissions(stackdump, perms::owner_read | perms::owner_write |
+                                                perms::group_read);
 
     for (auto it = tosignal.begin(); it != tosignal.end(); ++it) {
       pthread_kill(*it, SIGUSR2);
@@ -154,7 +154,8 @@ void xrdmgmofs_stack(int sig)
 //------------------------------------------------------------------------------
 // Start jemalloc heap profiling
 //------------------------------------------------------------------------------
-void XrdMgmOfs::StartHeapProfiling(int sig)
+void
+XrdMgmOfs::StartHeapProfiling(int sig)
 {
   if (!gOFS->mJeMallocHandler->CanProfile()) {
     eos_static_crit("cannot run heap profiling");
@@ -171,7 +172,8 @@ void XrdMgmOfs::StartHeapProfiling(int sig)
 //------------------------------------------------------------------------------
 // Stop jemalloc heap profiling
 //------------------------------------------------------------------------------
-void XrdMgmOfs::StopHeapProfiling(int sig)
+void
+XrdMgmOfs::StopHeapProfiling(int sig)
 {
   if (!gOFS->mJeMallocHandler->CanProfile()) {
     eos_static_crit("cannot run heap profiling");
@@ -188,7 +190,8 @@ void XrdMgmOfs::StopHeapProfiling(int sig)
 //------------------------------------------------------------------------------
 // Dump jemalloc heap profiling info
 //------------------------------------------------------------------------------
-void XrdMgmOfs::DumpHeapProfile(int sig)
+void
+XrdMgmOfs::DumpHeapProfile(int sig)
 {
   if (!gOFS->mJeMallocHandler->ProfRunning()) {
     eos_static_crit("profiling is not running");
@@ -248,8 +251,7 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
   if (getenv("XRDADMINPATH")) {
     std::string adminPath = getenv("XRDADMINPATH");
     ConcatenatedServerRootCA = adminPath + ".xrdtls/ca_file.pem";
-    Eroute.Say("Concatenated CA file location: ",
-               ConcatenatedServerRootCA->c_str());
+    Eroute.Say("Concatenated CA file location: ", ConcatenatedServerRootCA->c_str());
   }
 
   Shutdown = false;
@@ -292,9 +294,9 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
     Eroute.Say("jemalloc is loaded!");
 
     if (mJeMallocHandler->CanProfile()) {
-      Eroute.Say(mJeMallocHandler->ProfRunning() ?
-                 "jemalloc heap profiling enabled and running" :
-                 "jemalloc heap profiling enabled and NOT running");
+      Eroute.Say(mJeMallocHandler->ProfRunning()
+                     ? "jemalloc heap profiling enabled and running"
+                     : "jemalloc heap profiling enabled and NOT running");
       eos_warning("jemalloc heap profiling enabled and %srunning. will start "
                   "running on signal 40 and will stop running on signal 41",
                   mJeMallocHandler->ProfRunning() ? "" : "NOT ");
@@ -333,14 +335,16 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
       eos_err("%s returned %d", systemline.c_str(), rrc);
     }
   } else {
-    eos::common::Path out_dir(std::string(std::string(TmpStorePath.c_str()) +
-                                          "/dummy").c_str());
+    eos::common::Path out_dir(
+        std::string(std::string(TmpStorePath.c_str()) + "/dummy").c_str());
 
     if (!out_dir.MakeParentPath(S_IRWXU)) {
       eos_err("Unable to create temporary output file directory %s",
               TmpStorePath.c_str());
-      Eroute.Emsg("Config", errno, "create temporary output file"
-                  " directory", TmpStorePath.c_str());
+      Eroute.Emsg("Config", errno,
+                  "create temporary output file"
+                  " directory",
+                  TmpStorePath.c_str());
       NoGo = 1;
       return NoGo;
     }
@@ -349,8 +353,7 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
     if (::chown(out_dir.GetParentPath(), 2, 2)) {
       eos_err("Unable to own temporary output file directory %s",
               out_dir.GetParentPath());
-      Eroute.Emsg("Config", errno, "own output file directory",
-                  out_dir.GetParentPath());
+      Eroute.Emsg("Config", errno, "own output file directory", out_dir.GetParentPath());
       NoGo = 1;
       return NoGo;
     }
@@ -370,7 +373,7 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
     int i;
     // Obtain port number we will be using
     //
-    myPort = (bp = getenv("XRDPORT")) ? strtol(bp, (char**) 0, 10) : 0;
+    myPort = (bp = getenv("XRDPORT")) ? strtol(bp, (char**)0, 10) : 0;
     // Establish our hostname and IPV4 address
     //
     const char* errtext = 0;
@@ -380,18 +383,17 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
       return Eroute.Emsg("Config", errno, "cannot get hostname : %s", errtext);
     }
 
-    XrdNetAddr* addrs  = 0;
-    int         nAddrs = 0;
-    const char* err    = XrdNetUtils::GetAddrs(HostName, &addrs, nAddrs,
-                         XrdNetUtils::allIPv64,
-                         XrdNetUtils::NoPortRaw);
+    XrdNetAddr* addrs = 0;
+    int nAddrs = 0;
+    const char* err = XrdNetUtils::GetAddrs(
+        HostName, &addrs, nAddrs, XrdNetUtils::allIPv64, XrdNetUtils::NoPortRaw);
 
     if (err || nAddrs == 0) {
       sprintf(buff, "[::127.0.0.1]:%ld", myPort);
     } else {
       int len = XrdNetUtils::IPFormat(addrs[0].SockAddr(), buff, sizeof(buff),
                                       XrdNetUtils::noPort | XrdNetUtils::oldFmt);
-      delete [] addrs;
+      delete[] addrs;
 
       if (len == 0) {
         sprintf(buff, "[::127.0.0.1]:%ld", myPort);
@@ -400,7 +402,8 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
       }
     }
 
-    for (i = 0; HostName[i] && HostName[i] != '.'; i++);
+    for (i = 0; HostName[i] && HostName[i] != '.'; i++)
+      ;
 
     HostName[i] = '\0';
     HostPref = strdup(HostName);
@@ -409,28 +412,26 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
     Eroute.Say("=====> mgmofs.hostpref: ", HostPref, "");
     ManagerId = HostName;
     ManagerId += ":";
-    ManagerId += (int) myPort;
-    addrs  = 0;
+    ManagerId += (int)myPort;
+    addrs = 0;
     nAddrs = 0;
-    err    = XrdNetUtils::GetAddrs(HostName, &addrs, nAddrs, XrdNetUtils::allIPv64,
-                                   XrdNetUtils::NoPortRaw);
+    err = XrdNetUtils::GetAddrs(HostName, &addrs, nAddrs, XrdNetUtils::allIPv64,
+                                XrdNetUtils::NoPortRaw);
 
     if (err) {
       return Eroute.Emsg("Config", errno, "convert hostname to IP address: ", err);
     }
 
     if (nAddrs == 0) {
-      return Eroute.Emsg("Config", errno, "convert hostname to IP address",
-                         HostName);
+      return Eroute.Emsg("Config", errno, "convert hostname to IP address", HostName);
     }
 
     int len = addrs[0].Format(buff, sizeof(buff), XrdNetAddrInfo::fmtAddr,
                               XrdNetAddrInfo::noPortRaw);
-    delete [] addrs;
+    delete[] addrs;
 
     if (len == 0) {
-      return Eroute.Emsg("Config", errno, "convert hostname to IP address",
-                         HostName);
+      return Eroute.Emsg("Config", errno, "convert hostname to IP address", HostName);
     }
 
     ManagerIp = XrdOucString(buff, len);
@@ -499,10 +500,10 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
           Eroute.Emsg("Config", "argument for ofs.tpc is missing");
           NoGo = 1;
         } else {
-          std::string line {c_line};
+          std::string line{c_line};
           eos::common::trim(line);
-          auto tokens = eos::common::StringTokenizer::split<std::list<std::string>>(line,
-                        ' ');
+          auto tokens =
+              eos::common::StringTokenizer::split<std::list<std::string>>(line, ' ');
 
           // We're only interested in the redirect directive since we anyway
           // enable TPC support by default by setting the XRDTPC env variable
@@ -523,15 +524,15 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
               } else {
                 std::string rdr_info = tokens.front();
                 size_t pos = rdr_info.find(':');
-                int rdr_port {1094};
-                std::string rdr_host {rdr_info.substr(0, pos)};
+                int rdr_port{1094};
+                std::string rdr_host{rdr_info.substr(0, pos)};
 
                 if (pos != std::string::npos) {
                   try {
                     rdr_port = std::stoul(rdr_info.substr(pos + 1));
                   } catch (...) {
                     Eroute.Emsg("Config", "ofs.tpc redirect failed to convert port,"
-                                "use default 1094");
+                                          "use default 1094");
                     NoGo = 1;
                   }
                 }
@@ -575,8 +576,8 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
 
         if (!strcmp("broker", var)) {
           if (!(val = Config.GetWord())) {
-            Eroute.Emsg("Config",
-                        "argument 2 for broker missing. Should be URL like root://<host>/<queue>/");
+            Eroute.Emsg("Config", "argument 2 for broker missing. Should be URL like "
+                                  "root://<host>/<queue>/");
             NoGo = 1;
           } else {
             if (getenv("EOS_BROKER_URL")) {
@@ -589,8 +590,9 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
 
         if (!strcmp("instance", var)) {
           if (!(val = Config.GetWord())) {
-            Eroute.Emsg("Config",
-                        "argument 2 for instance missing. Should be the name of the EOS cluster");
+            Eroute.Emsg(
+                "Config",
+                "argument 2 for instance missing. Should be the name of the EOS cluster");
             NoGo = 1;
           } else {
             if (getenv("EOS_INSTANCE_NAME")) {
@@ -723,6 +725,16 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
           }
         }
 
+        if (!strcmp("qdrant_backend", var)) {
+          if (!(val = Config.GetWord())) {
+            Eroute.Emsg("Config", "argument for qdrant_backend is invalid");
+            NoGo = 1;
+          } else {
+            mQdrantBackend = eos::common::CanonicalBackend(val);
+            Eroute.Say("=====> mgmofs.qdrant_backend : ", mQdrantBackend.c_str());
+          }
+        }
+
         if (!strcmp("qdrant_ranker", var)) {
           if (!(val = Config.GetWord())) {
             Eroute.Emsg("Config", "argument for qdrant_ranker is invalid");
@@ -800,10 +812,10 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
 
         if (!strcmp("tapeenabled", var)) {
           if ((!(val = Config.GetWord())) ||
-              (strcmp("true", val) && strcmp("false", val) &&
-               strcmp("1", val) && strcmp("0", val))) {
+              (strcmp("true", val) && strcmp("false", val) && strcmp("1", val) &&
+               strcmp("0", val))) {
             Eroute.Emsg("Config", "argument for tapeenabled is invalid. "
-                        "Must be <true>, <false>, <1> or <0>!");
+                                  "Must be <true>, <false>, <1> or <0>!");
           } else {
             if ((!strcmp("true", val) || (!strcmp("1", val)))) {
               mTapeEnabled = true;
@@ -846,10 +858,10 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
 
         if (!strcmp("authorize", var)) {
           if ((!(val = Config.GetWord())) ||
-              (strcmp("true", val) && strcmp("false", val) &&
-               strcmp("1", val) && strcmp("0", val))) {
+              (strcmp("true", val) && strcmp("false", val) && strcmp("1", val) &&
+               strcmp("0", val))) {
             Eroute.Emsg("Config", "argument 2 for authorize illegal or missing. "
-                        "Must be <true>, <false>, <1> or <0>!");
+                                  "Must be <true>, <false>, <1> or <0>!");
             NoGo = 1;
           } else {
             if ((!strcmp("true", val) || (!strcmp("1", val)))) {
@@ -866,10 +878,10 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
 
         if (!strcmp("errorlog", var)) {
           if ((!(val = Config.GetWord())) ||
-              (strcmp("true", val) && strcmp("false", val) &&
-               strcmp("1", val) && strcmp("0", val))) {
+              (strcmp("true", val) && strcmp("false", val) && strcmp("1", val) &&
+               strcmp("0", val))) {
             Eroute.Emsg("Config", "argument 2 for errorlog illegal or missing. "
-                        "Must be <true>, <false>, <1> or <0>!");
+                                  "Must be <true>, <false>, <1> or <0>!");
             NoGo = 1;
           } else {
             if ((!strcmp("true", val) || (!strcmp("1", val)))) {
@@ -888,10 +900,10 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
 
         if (!strcmp("redirector", var)) {
           if ((!(val = Config.GetWord())) ||
-              (strcmp("true", val) && strcmp("false", val) &&
-               strcmp("1", val) && strcmp("0", val))) {
+              (strcmp("true", val) && strcmp("false", val) && strcmp("1", val) &&
+               strcmp("0", val))) {
             Eroute.Emsg("Config", "argument 2 for redirector illegal or missing. "
-                        "Must be <true>,<false>,<1> or <0>!");
+                                  "Must be <true>,<false>,<1> or <0>!");
             NoGo = 1;
           } else {
             if ((!strcmp("true", val) || (!strcmp("1", val)))) {
@@ -957,8 +969,10 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
             }
 
             if (::access(MgmMetaLogDir.c_str(), W_OK | R_OK | X_OK)) {
-              Eroute.Emsg("Config", "cannot access the meta data changelog "
-                          "directory for r/w!", MgmMetaLogDir.c_str());
+              Eroute.Emsg("Config",
+                          "cannot access the meta data changelog "
+                          "directory for r/w!",
+                          MgmMetaLogDir.c_str());
               NoGo = 1;
             } else {
               Eroute.Say("=====> mgmofs.metalog: ", MgmMetaLogDir.c_str(), "");
@@ -995,8 +1009,10 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
             }
 
             if (::access(MgmAuthDir.c_str(), W_OK | R_OK | X_OK)) {
-              Eroute.Emsg("Config", "cannot access the authentication directory "
-                          "for r/w:", MgmAuthDir.c_str());
+              Eroute.Emsg("Config",
+                          "cannot access the authentication directory "
+                          "for r/w:",
+                          MgmAuthDir.c_str());
               NoGo = 1;
             } else {
               Eroute.Say("=====> mgmofs.authdir:   ", MgmAuthDir.c_str(), "");
@@ -1034,11 +1050,14 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
             }
 
             if (::access(IoReportStorePath.c_str(), W_OK | R_OK | X_OK)) {
-              Eroute.Emsg("Config", "cannot access the reportstore directory "
-                          "for r/w:", IoReportStorePath.c_str());
+              Eroute.Emsg("Config",
+                          "cannot access the reportstore directory "
+                          "for r/w:",
+                          IoReportStorePath.c_str());
               NoGo = 1;
             } else {
-              Eroute.Say("=====> mgmofs.reportstorepath: ", IoReportStorePath.c_str(), "");
+              Eroute.Say("=====> mgmofs.reportstorepath: ", IoReportStorePath.c_str(),
+                         "");
             }
           }
         }
@@ -1069,38 +1088,36 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
           static struct traceopts {
             const char* opname;
             int opval;
-          } tropts[] = {
-            {"aio", TRACE_aio},
-            {"all", TRACE_ALL},
-            {"chmod", TRACE_chmod},
-            {"close", TRACE_close},
-            {"closedir", TRACE_closedir},
-            {"debug", TRACE_debug},
-            {"delay", TRACE_delay},
-            {"dir", TRACE_dir},
-            {"exists", TRACE_exists},
-            {"getstats", TRACE_getstats},
-            {"fsctl", TRACE_fsctl},
-            {"io", TRACE_IO},
-            {"mkdir", TRACE_mkdir},
-            {"most", TRACE_MOST},
-            {"open", TRACE_open},
-            {"opendir", TRACE_opendir},
-            {"qscan", TRACE_qscan},
-            {"read", TRACE_read},
-            {"readdir", TRACE_readdir},
-            {"redirect", TRACE_redirect},
-            {"remove", TRACE_remove},
-            {"rename", TRACE_rename},
-            {"sync", TRACE_sync},
-            {"truncate", TRACE_truncate},
-            {"write", TRACE_write},
-            {"map", TRACE_map},
-            {"role", TRACE_role},
-            {"access", TRACE_access},
-            {"attributes", TRACE_attributes},
-            {"allows", TRACE_allows}
-          };
+          } tropts[] = {{"aio", TRACE_aio},
+                        {"all", TRACE_ALL},
+                        {"chmod", TRACE_chmod},
+                        {"close", TRACE_close},
+                        {"closedir", TRACE_closedir},
+                        {"debug", TRACE_debug},
+                        {"delay", TRACE_delay},
+                        {"dir", TRACE_dir},
+                        {"exists", TRACE_exists},
+                        {"getstats", TRACE_getstats},
+                        {"fsctl", TRACE_fsctl},
+                        {"io", TRACE_IO},
+                        {"mkdir", TRACE_mkdir},
+                        {"most", TRACE_MOST},
+                        {"open", TRACE_open},
+                        {"opendir", TRACE_opendir},
+                        {"qscan", TRACE_qscan},
+                        {"read", TRACE_read},
+                        {"readdir", TRACE_readdir},
+                        {"redirect", TRACE_redirect},
+                        {"remove", TRACE_remove},
+                        {"rename", TRACE_rename},
+                        {"sync", TRACE_sync},
+                        {"truncate", TRACE_truncate},
+                        {"write", TRACE_write},
+                        {"map", TRACE_map},
+                        {"role", TRACE_role},
+                        {"access", TRACE_access},
+                        {"attributes", TRACE_attributes},
+                        {"allows", TRACE_allows}};
           int i, neg, trval = 0, numopts = sizeof(tropts) / sizeof(struct traceopts);
 
           if (!(val = Config.GetWord())) {
@@ -1203,10 +1220,10 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
         // Use gRPC calls instead of xrootd notifications?
         if (!strcmp("protowfusegrpc", var)) {
           if ((!(val = Config.GetWord())) ||
-              (strcmp("true", val) && strcmp("false", val) &&
-               strcmp("1", val) && strcmp("0", val))) {
+              (strcmp("true", val) && strcmp("false", val) && strcmp("1", val) &&
+               strcmp("0", val))) {
             Eroute.Emsg("Config", "argument for protowfusegrpc is invalid. "
-                        "Must be <true>, <false>, <1> or <0>!");
+                                  "Must be <true>, <false>, <1> or <0>!");
           } else {
             protowfusegrpc = false;
 
@@ -1230,11 +1247,10 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
       }
 
       if (!strcmp("protowfusegrpctls", var)) {
-        if ((!(val = Config.GetWord())) ||
-            (strcmp("true", val) && strcmp("false", val) &&
-             strcmp("1", val) && strcmp("0", val))) {
+        if ((!(val = Config.GetWord())) || (strcmp("true", val) && strcmp("false", val) &&
+                                            strcmp("1", val) && strcmp("0", val))) {
           Eroute.Emsg("Config", "argument for protowfusegrpctls is invalid. "
-                      "Must be <true>, <false>, <1> or <0>!");
+                                "Must be <true>, <false>, <1> or <0>!");
         } else {
           /* false already set when declared */
           if ((!strcmp("true", val) || (!strcmp("1", val)))) {
@@ -1243,20 +1259,21 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
         }
       }
 
-      //Get the XrdHttp server port number
+      // Get the XrdHttp server port number
       if (!strcmp("xrd.protocol", var)) {
         val = Config.GetWord();
 
         if (val != nullptr) {
           std::vector<std::string> xrdProtocolValues;
           eos::common::StringConversion::Tokenize(val, xrdProtocolValues);
-          auto xrdHttpProtocolItor = std::find_if(xrdProtocolValues.begin(),
-          xrdProtocolValues.end(), [](const std::string & str) {
-            return str.find("XrdHttp") != std::string::npos;
-          });
+          auto xrdHttpProtocolItor =
+              std::find_if(xrdProtocolValues.begin(), xrdProtocolValues.end(),
+                           [](const std::string& str) {
+                             return str.find("XrdHttp") != std::string::npos;
+                           });
 
           if (xrdHttpProtocolItor != xrdProtocolValues.end()) {
-            //We have the XrdHttp protocol set
+            // We have the XrdHttp protocol set
             const std::string& xrdHttpProtocol = *xrdHttpProtocolItor;
             size_t posPort = xrdHttpProtocol.find(':');
 
@@ -1279,7 +1296,8 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
             tapeRestApiSitename = val;
             Eroute.Say("=====> taperestapi.sitename: ", val, "");
           } else {
-            Eroute.Say("Config warning: REST API sitename not specified, disabling tape REST API.");
+            Eroute.Say("Config warning: REST API sitename not specified, disabling tape "
+                       "REST API.");
           }
         }
 
@@ -1298,8 +1316,8 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
             std::string version(version_ptr_begin, version_ptr_end);
 
             if (!eos::common::eos_regex_match(version, sVersionRegex)) {
-              auto err_msg = std::string("version ") + version +
-                             " in command " + var + " is invalid";
+              auto err_msg = std::string("version ") + version + " in command " + var +
+                             " is invalid";
               Eroute.Emsg("Config", err_msg.c_str());
               NoGo = 1;
             } else {
@@ -1479,12 +1497,11 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
     MgmDefaultReceiverQueue.erase(0, pos2 + 1);
   }
 
-  Eroute.Say("=====> mgmofs.defaultreceiverqueue : ",
-             MgmDefaultReceiverQueue.c_str(), "");
+  Eroute.Say("=====> mgmofs.defaultreceiverqueue : ", MgmDefaultReceiverQueue.c_str(),
+             "");
 
   if (!MgmOfsName.length()) {
-    Eroute.Say("Config error: no mgmofs fs has been defined (mgmofs.fs /...)",
-               "", "");
+    Eroute.Say("Config error: no mgmofs fs has been defined (mgmofs.fs /...)", "", "");
   } else {
     Eroute.Say("=====> mgmofs.fs: ", MgmOfsName.c_str(), "");
   }
@@ -1498,15 +1515,15 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
   // Load the authorization plugin if requested
   if (!mAuthLib.empty() && mAuthorize) {
     XrdSysPlugin* myLib;
-    XrdAccAuthorize * (*ep)(XrdSysLogger*, const char*, const char*);
+    XrdAccAuthorize* (*ep)(XrdSysLogger*, const char*, const char*);
     // Authorization comes from the library or we use the default
 
     if (!(myLib = new XrdSysPlugin(&Eroute, mAuthLib.c_str()))) {
       Eroute.Emsg("Config", "Failed to load authorization library!");
       NoGo = 1;
     } else {
-      ep = (XrdAccAuthorize * (*)(XrdSysLogger*, const char*, const char*))
-           (myLib->getPlugin("XrdAccAuthorizeObject"));
+      ep = (XrdAccAuthorize * (*)(XrdSysLogger*, const char*, const char*))(
+          myLib->getPlugin("XrdAccAuthorizeObject"));
 
       if (!ep) {
         Eroute.Emsg("Config", "Failed to get authorization library plugin!");
@@ -1516,7 +1533,7 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
 
         if (mExtAuthz == nullptr) {
           Eroute.Emsg("Config", "Failed to get external authorization "
-                      "plugin object!");
+                                "plugin object!");
           NoGo = 1;
         }
       }
@@ -1528,16 +1545,15 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
   Eroute.Say("=====> all.role: ", role.c_str(), "");
 
   if (role == "manager") {
-    putenv((char*) "XRDREDIRECT=R");
+    putenv((char*)"XRDREDIRECT=R");
   }
 
   XrdOucString unit = "mgm@";
   unit += ManagerId;
   g_logging.SetLogPriority(LOG_INFO);
   g_logging.SetUnit(unit.c_str());
-  std::string filter =
-    "Process,AddQuota,Update,UpdateHint,"
-    "Deletion,PrintOut,SharedHash,work";
+  std::string filter = "Process,AddQuota,Update,UpdateHint,"
+                       "Deletion,PrintOut,SharedHash,work";
   g_logging.SetFilter(filter.c_str());
   Eroute.Say("=====> setting message filter: Process,AddQuota,Update,UpdateHint,"
              "Deletion,PrintOut,SharedHash,work");
@@ -1551,18 +1567,17 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
     Eroute.Say("=====> comment log in /var/log/eos/mgm/logbook.log");
   } else {
     Eroute.Emsg("Config", "Cannot create/open the comment log file "
-                "/var/log/eos/mgm/logbook.log");
+                          "/var/log/eos/mgm/logbook.log");
     NoGo = 1;
   }
 
-  mFusexStackTraces.reset(new
-                          CommentLog("/var/log/eos/mgm/eosxd-stacktraces.log"));
+  mFusexStackTraces.reset(new CommentLog("/var/log/eos/mgm/eosxd-stacktraces.log"));
 
   if (mFusexStackTraces && mFusexStackTraces->IsValid()) {
     Eroute.Say("=====> eosxd stacktraces log in /var/log/eos/mgm/eosxd-stacktraces.log");
   } else {
     Eroute.Emsg("Config", "Cannot create/open the eosxd stacktraces log file "
-                "/var/log/eos/mgm/eosxd-stacktraces.log");
+                          "/var/log/eos/mgm/eosxd-stacktraces.log");
     NoGo = 1;
   }
 
@@ -1572,7 +1587,7 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
     Eroute.Say("=====> eosxd logtraces log in /var/log/eos/mgm/eosxd-logtraces.log");
   } else {
     Eroute.Emsg("Config", "Cannot create/open the eosxd logtraces log file "
-                "/var/log/eos/mgm/eosxd-logtraces.log");
+                          "/var/log/eos/mgm/eosxd-logtraces.log");
     NoGo = 1;
   }
 
@@ -1585,7 +1600,7 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
     }
 
     const std::string auditDir = baseLogDir + "/audit";
-    struct stat st {};
+    struct stat st{};
 
     if (::stat(auditDir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) {
       eos::common::Path p((auditDir + "/.keep").c_str());
@@ -1594,8 +1609,7 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
         Eroute.Emsg("Config", "cannot create audit directory", auditDir.c_str());
         NoGo = 1;
       } else {
-        (void)::chmod(auditDir.c_str(),
-                      S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH);
+        (void)::chmod(auditDir.c_str(), S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH);
         (void)::chown(auditDir.c_str(), 2, 2);
       }
     }
@@ -1675,8 +1689,7 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
   }
 
   std::string symkey = "";
-  eos::common::SymKey::Base64Encode(binary_sha1.data(), binary_sha1.size(),
-                                    symkey);
+  eos::common::SymKey::Base64Encode(binary_sha1.data(), binary_sha1.size(), symkey);
   eos_static_notice("MGM_HOST=%s MGM_PORT=%ld VERSION=%s RELEASE=%s "
                     "KEYTABADLER=%s",
                     HostName, myPort, VERSION, eos::common::kBuildRelease,
@@ -1684,7 +1697,8 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
 
   if (!eos::common::gSymKeyStore.SetKey64(symkey.c_str(), 0)) {
     eos_static_crit("msg=\"unable to store the created symmetric key\" "
-                    "key=\"%s\"", symkey.c_str());
+                    "key=\"%s\"",
+                    symkey.c_str());
     return 1;
   }
 
@@ -1694,19 +1708,18 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
       mTapeGc->setTapeEnabled(mTapeGcSpaces);
     } catch (std::exception& ex) {
       std::ostringstream msg;
-      msg << "msg=\"failed to start tape-aware garbage collection: " << ex.what() <<
-          "\"";
+      msg << "msg=\"failed to start tape-aware garbage collection: " << ex.what() << "\"";
       eos_static_crit("%s", msg.str().c_str());
       return 1;
     } catch (...) {
       eos_static_crit("%s", "msg=\"failed to start tape-aware garbage "
-                      "collection: Caught an unknown exception\"");
+                            "collection: Caught an unknown exception\"");
       return 1;
     }
   } else if (!mTapeGcSpaces.empty()) {
     std::ostringstream tapeGcSpaceWarning;
-    tapeGcSpaceWarning <<
-                       "msg=\"These spaces will not be garbage collected because mgmofs.tapeenabled=false:";
+    tapeGcSpaceWarning << "msg=\"These spaces will not be garbage collected because "
+                          "mgmofs.tapeenabled=false:";
 
     for (const auto& tapeGcSpace : mTapeGcSpaces) {
       tapeGcSpaceWarning << " " << tapeGcSpace;
@@ -1720,7 +1733,8 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
   if (mTapeEnabled && !getenv("EOS_HA_REDIRECT_READS")) {
     std::ostringstream msg;
     msg << "msg="
-        << "Mgm node with tape-aware garbage collection must redirect all write/read traffic to master\"";
+        << "Mgm node with tape-aware garbage collection must redirect all write/read "
+           "traffic to master\"";
     eos_crit(msg.str().c_str());
     return 1;
   }
@@ -1767,7 +1781,7 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
   if (!MgmRedirector) {
     // Create the ZMQ processor used especially for fuse
     XrdOucString zmq_port = "tcp://*:";
-    zmq_port += (int) mFusexPort;
+    zmq_port += (int)mFusexPort;
     zMQ = new ZMQ(zmq_port.c_str());
 
     if (!zMQ) {
@@ -1833,8 +1847,8 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
   eos::common::RWMutex* fs_mtx = &FsView::gFsView.ViewMutex;
   eos::common::RWMutex* quota_mtx = &Quota::pMapMutex;
   eos::common::RWMutex* fusex_client_mtx = &gOFS->zMQ->gFuseServer.Client();
-  //eos::common::RWMutex* fusex_cap_mtx = &gOFS->zMQ->gFuseServer.Cap();
-  // eos::common::RWMutex::EstimateLatenciesAndCompensation();
+  // eos::common::RWMutex* fusex_cap_mtx = &gOFS->zMQ->gFuseServer.Cap();
+  //  eos::common::RWMutex::EstimateLatenciesAndCompensation();
   fs_mtx->SetBlocking(true);
   fs_mtx->SetDebugName("FsView");
   fs_mtx->SetTiming(false);
@@ -1843,11 +1857,11 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
   quota_mtx->SetTiming(false);
   quota_mtx->SetSampling(true, 0.01);
   fusex_client_mtx->SetDebugName("FusexClient");
-  //fusex_cap_mtx->SetDebugName("FusexCap");
+  // fusex_cap_mtx->SetDebugName("FusexCap");
   std::vector<eos::common::RWMutex*> order;
   order.push_back(fs_mtx);
   order.push_back(fusex_client_mtx);
-  //order.push_back(fusex_cap_mtx);
+  // order.push_back(fusex_cap_mtx);
   order.push_back(quota_mtx);
   eos::common::RWMutex::AddOrderRule("Eos Mgm Mutexes", order);
 #endif
@@ -1875,8 +1889,8 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
     if (mMaster->IsMaster()) {
       // no permissions set yet
       try {
-        rootmd->setMode(S_IFDIR | S_IRWXU | S_IROTH | S_IXOTH | S_IRGRP |
-                        S_IWGRP | S_IXGRP);
+        rootmd->setMode(S_IFDIR | S_IRWXU | S_IROTH | S_IXOTH | S_IRGRP | S_IWGRP |
+                        S_IXGRP);
       } catch (const eos::MDException& e) {
         Eroute.Emsg("Config", "cannot set the / directory mode to initial mode");
         eos_static_crit("cannot set the / directory mode to 755");
@@ -1890,11 +1904,12 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
   }
 
   eos_static_info("msg=\"/ permissions are %o\"", rootmd->getMode());
-  //mProcDirectoryBulkRequestLocations.reset(new bulk::ProcDirectoryBulkRequestLocations(MgmProcPath.c_str()));
+  // mProcDirectoryBulkRequestLocations.reset(new
+  // bulk::ProcDirectoryBulkRequestLocations(MgmProcPath.c_str()));
   std::string restApiProcBulkRequestPath = MgmProcPath.c_str();
   restApiProcBulkRequestPath += "/tape-rest-api";
-  mProcDirectoryBulkRequestTapeRestApiLocations.reset(new
-      bulk::ProcDirectoryBulkRequestLocations(restApiProcBulkRequestPath));
+  mProcDirectoryBulkRequestTapeRestApiLocations.reset(
+      new bulk::ProcDirectoryBulkRequestLocations(restApiProcBulkRequestPath));
 
   if (mMaster->IsMaster()) {
     // Create /eos/ and /eos/<instance>/ directories
@@ -1909,20 +1924,19 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
     if (!eosmd) {
       try {
         eosmd = eosView->createContainer("/eos/", true);
-        eosmd->setMode(S_IFDIR | S_IRWXU | S_IROTH | S_IXOTH | S_IRGRP |
-                       S_IWGRP | S_IXGRP);
+        eosmd->setMode(S_IFDIR | S_IRWXU | S_IROTH | S_IXOTH | S_IRGRP | S_IWGRP |
+                       S_IXGRP);
         eosmd->setAttribute("sys.forced.checksum", "adler");
         eosView->updateContainerStore(eosmd.get());
         eos_static_info("/eos permissions are %o checksum is set <adler>",
                         eosmd->getMode());
         eosmd = eosView->createContainer(instancepath.c_str(), true);
-        eosmd->setMode(S_IFDIR | S_IRWXU | S_IROTH | S_IXOTH | S_IRGRP |
-                       S_IWGRP | S_IXGRP);
+        eosmd->setMode(S_IFDIR | S_IRWXU | S_IROTH | S_IXOTH | S_IRGRP | S_IWGRP |
+                       S_IXGRP);
         eosmd->setAttribute("sys.forced.checksum", "adler");
         eosView->updateContainerStore(eosmd.get());
         eos_static_info("%s permissions are %o checksum is set <adler>",
-                        instancepath.c_str(),
-                        eosmd->getMode());
+                        instancepath.c_str(), eosmd->getMode());
       } catch (const eos::MDException& e) {
         Eroute.Emsg("Config", "cannot set the /eos/ directory mode to initial mode");
         eos_static_crit("cannot set the /eos/ directory mode to 755");
@@ -1944,7 +1958,7 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
         eosView->updateContainerStore(eosmd.get());
       } catch (const eos::MDException& e) {
         Eroute.Emsg("Config", "cannot set the /eos/<instance>/proc/ "
-                    "directory mode to initial mode");
+                              "directory mode to initial mode");
         eos_static_crit("cannot set the /eos/proc directory mode to 755");
         return 1;
       }
@@ -1989,7 +2003,7 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
         gOFS->eosView->updateContainerStore(eosmd.get());
       } catch (const eos::MDException& e) {
         Eroute.Emsg("Config", "cannot set the /eos/../proc/conversion directory"
-                    " mode to initial mode");
+                              " mode to initial mode");
         eos_static_crit("cannot set the /eos/../proc/conversion directory mode to 770");
         return 1;
       }
@@ -2032,7 +2046,7 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
         gOFS->eosView->updateContainerStore(eosmd.get());
       } catch (const eos::MDException& e) {
         Eroute.Emsg("Config", "cannot set the /eos/../proc/archive directory "
-                    "mode to initial mode");
+                              "mode to initial mode");
         eos_static_crit("cannot set the /eos/../proc/archive directory mode to 770");
         return 1;
       }
@@ -2056,7 +2070,7 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
         gOFS->eosView->updateContainerStore(eosmd.get());
       } catch (const eos::MDException& e) {
         Eroute.Emsg("Config", "cannot set the /eos/../proc/clone directory "
-                    "mode to initial mode");
+                              "mode to initial mode");
         eos_static_crit("cannot set the /eos/../proc/clone directory mode to 770");
       }
     }
@@ -2075,8 +2089,9 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
         eosmd->setCUid(2); // workflow directory is owned by daemon
         gOFS->eosView->updateContainerStore(eosmd.get());
       } catch (const eos::MDException& e) {
-        Eroute.Emsg("Config",
-                    "cannot set the /eos/../proc/workflow directory mode to initial mode");
+        Eroute.Emsg(
+            "Config",
+            "cannot set the /eos/../proc/workflow directory mode to initial mode");
         eos_static_crit("cannot set the /eos/../proc/workflow directory mode to 700");
         return 1;
       }
@@ -2097,7 +2112,7 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
         gOFS->eosView->updateContainerStore(eosmd.get());
       } catch (const eos::MDException& e) {
         Eroute.Emsg("Config", "cannot set the /eos/../proc/creation directory mode "
-                    "to initial mode");
+                              "to initial mode");
         eos_static_crit("cannot set the /eos/../proc/creation directory mode to 700");
         return 1;
       }
@@ -2118,7 +2133,7 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
         gOFS->eosView->updateContainerStore(eosmd.get());
       } catch (const eos::MDException& e) {
         Eroute.Emsg("Config", "cannot set the /eos/../proc/token directory mode "
-                    "to initial mode");
+                              "to initial mode");
         eos_static_crit("cannot set the /eos/../proc/token directory mode to 700");
         return 1;
       }
@@ -2126,10 +2141,9 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
 
     // Create bulkrequest-related directories
     /*
-    for(const std::string & bulkReqDirPath : mProcDirectoryBulkRequestLocations->getAllBulkRequestDirectoriesPath()){
-      try {
-        eosmd = gOFS->eosView->getContainer(bulkReqDirPath);
-      } catch (const eos::MDException& e) {
+    for(const std::string & bulkReqDirPath :
+    mProcDirectoryBulkRequestLocations->getAllBulkRequestDirectoriesPath()){ try { eosmd =
+    gOFS->eosView->getContainer(bulkReqDirPath); } catch (const eos::MDException& e) {
         eosmd = nullptr;
       }
 
@@ -2159,8 +2173,8 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
     }
      */
 
-    for (const std::string& bulkReqDirPath :
-         mProcDirectoryBulkRequestTapeRestApiLocations->getAllBulkRequestDirectoriesPath()) {
+    for (const std::string& bulkReqDirPath : mProcDirectoryBulkRequestTapeRestApiLocations
+                                                 ->getAllBulkRequestDirectoriesPath()) {
       try {
         eosmd = gOFS->eosView->getContainer(bulkReqDirPath);
       } catch (const eos::MDException& e) {
@@ -2183,8 +2197,7 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
           }
           {
             std::ostringstream errorMsg;
-            errorMsg << "cannot set the " << bulkReqDirPath
-                     << " directory mode to 700";
+            errorMsg << "cannot set the " << bulkReqDirPath << " directory mode to 700";
             eos_static_crit(errorMsg.str().c_str());
           }
           return 1;
@@ -2197,16 +2210,16 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
 
   /*
   // start the bulk-request proc directory cleaner
-  mBulkReqProcCleaner.reset(new bulk::BulkRequestProcCleaner(*gOFS->mProcDirectoryBulkRequestLocations,bulk::BulkRequestProcCleanerConfig::getDefaultConfig()));
+  mBulkReqProcCleaner.reset(new
+  bulk::BulkRequestProcCleaner(*gOFS->mProcDirectoryBulkRequestLocations,bulk::BulkRequestProcCleanerConfig::getDefaultConfig()));
   mBulkReqProcCleaner->Start();
    */
   mHttpTapeRestApiBulkReqProcCleaner.reset(new bulk::BulkRequestProcCleaner(
-        *gOFS->mProcDirectoryBulkRequestTapeRestApiLocations,
-        bulk::BulkRequestProcCleanerConfig::getDefaultConfig()));
+      *gOFS->mProcDirectoryBulkRequestTapeRestApiLocations,
+      bulk::BulkRequestProcCleanerConfig::getDefaultConfig()));
   mHttpTapeRestApiBulkReqProcCleaner->Start();
   // Initialize the replication tracker
-  mReplicationTracker.reset(ReplicationTracker::Create(
-                              MgmProcTrackerPath.c_str()));
+  mReplicationTracker.reset(ReplicationTracker::Create(MgmProcTrackerPath.c_str()));
   // Configure proc path for devices
   mDeviceTracker->SetDevicesPath(MgmProcDevicesPath.c_str());
   // Set also the archiver ZMQ endpoint were client requests are sent
@@ -2261,13 +2274,12 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
   // Start gRPC server for EOS HTTP REST API
   if (mRestGrpcSrv) {
 #ifdef EOS_GRPC_GATEWAY
-    eos_static_notice("msg=\"REST GRPC service enabled\" port=%i",
-                      mRestGrpcPort);
+    eos_static_notice("msg=\"REST GRPC service enabled\" port=%i", mRestGrpcPort);
     mRestGrpcSrv->Start();
 #else
     mRestGrpcSrv.reset();
     eos_static_notice("%s", "msg=\"REST GPRC service disabled due to lack of "
-                      "GRPC GATEWAY support i.e. eos-grpc-gateway\"");
+                            "GRPC GATEWAY support i.e. eos-grpc-gateway\"");
 #endif
   } else {
     eos_static_notice("%s", "msg=\"REST GRPC service disabled\"");
@@ -2283,7 +2295,8 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
   // start the Admin socket
   {
     std::string admin_socket_path = std::string(gOFS->MgmMetaLogDir.c_str()) +
-                                    std::string("/.admin_socket:") + std::to_string(ManagerPort);
+                                    std::string("/.admin_socket:") +
+                                    std::to_string(ManagerPort);
     AdminSocketServer.reset(new eos::mgm::AdminSocket(admin_socket_path));
   }
   bool restApiActivated = false;
@@ -2291,19 +2304,18 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
   {
     eos::common::RWMutexReadLock lock(FsView::gFsView.ViewMutex);
 
-    if (FsView::gFsView.mSpaceView.find("default") !=
-        FsView::gFsView.mSpaceView.end()) {
+    if (FsView::gFsView.mSpaceView.find("default") != FsView::gFsView.mSpaceView.end()) {
       const std::string& restApiSwitchOnOff =
-        FsView::gFsView.mSpaceView["default"]->GetConfigMember
-        (eos::mgm::rest::TAPE_REST_API_SWITCH_ON_OFF);
+          FsView::gFsView.mSpaceView["default"]->GetConfigMember(
+              eos::mgm::rest::TAPE_REST_API_SWITCH_ON_OFF);
 
       if (restApiSwitchOnOff == "on") {
         restApiActivated = true;
       }
 
       const std::string& restApiStageSwitchOnOff =
-        FsView::gFsView.mSpaceView["default"]->GetConfigMember(
-          eos::mgm::rest::TAPE_REST_API_STAGE_SWITCH_ON_OFF);
+          FsView::gFsView.mSpaceView["default"]->GetConfigMember(
+              eos::mgm::rest::TAPE_REST_API_STAGE_SWITCH_ON_OFF);
 
       if (restApiStageSwitchOnOff == "on") {
         restApiStageEnabled = true;
@@ -2311,7 +2323,7 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
     }
   }
   {
-    //Tape REST API configuration
+    // Tape REST API configuration
     auto tapeRestApiConfig = mRestApiManager->getTapeRestApiConfig();
     tapeRestApiConfig->setTapeEnabled(mTapeEnabled);
     tapeRestApiConfig->setActivated(restApiActivated);
@@ -2334,6 +2346,7 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
     qdrant.embedModel = mQdrantEmbedModel;
     qdrant.embedToken = mQdrantEmbedToken;
     qdrant.ranker = mQdrantRanker;
+    qdrant.backend = mQdrantBackend;
     qdrant.overfetch = mQdrantOverfetch;
     qdrant.maxBytes = mQdrantMaxBytes;
     eos_static_info("%s", "msg=\"starting qdrant engine\"");
@@ -2373,8 +2386,8 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
   InitStats();
   // start the fuse server
   gOFS->zMQ->gFuseServer.start();
-  const std::string iostat_file = SSTR(MgmMetaLogDir << "/iostat." << ManagerId
-                                       << ".dump");
+  const std::string iostat_file =
+      SSTR(MgmMetaLogDir << "/iostat." << ManagerId << ".dump");
 
   if (!mIoStats->Init(MgmOfsInstanceName.c_str(), ManagerPort, iostat_file)) {
     eos_static_warning("%s", "msg=\"failed to initialize IoStat object\"");
@@ -2384,20 +2397,20 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
 
   if (!getenv("EOS_NO_SHUTDOWN")) {
     // add shutdown handler
-    (void) signal(SIGINT, xrdmgmofs_shutdown);
-    (void) signal(SIGTERM, xrdmgmofs_shutdown);
-    (void) signal(SIGQUIT, xrdmgmofs_shutdown);
+    (void)signal(SIGINT, xrdmgmofs_shutdown);
+    (void)signal(SIGTERM, xrdmgmofs_shutdown);
+    (void)signal(SIGQUIT, xrdmgmofs_shutdown);
     // Note: the handler for the fatal signals is installed at the very top of
     // this method, see the comment there
   }
 
   if (getenv("EOS_COVERAGE_REPORT")) {
     // Add coverage report handler
-    (void) signal(SIGPROF, xrdmgmofs_coverage);
+    (void)signal(SIGPROF, xrdmgmofs_coverage);
   }
 
-  (void) signal(SIGUSR2, xrdmgmofs_stack);
-  (void) signal(SIGUSR1, xrdmgmofs_stack);
+  (void)signal(SIGUSR2, xrdmgmofs_stack);
+  (void)signal(SIGUSR1, xrdmgmofs_stack);
 
   if (mNumAuthThreads && mFrontendPort) {
     eos_static_info("starting the authentication master thread");
@@ -2690,8 +2703,7 @@ XrdMgmOfs::SetupProcFiles()
 
   if (fmd) {
     fmd->setSize(4096);
-    fmd->setAttribute("sys.proc",
-                      "mgm.cmd=quota&mgm.subcmd=lsuser&mgm.format=fuse");
+    fmd->setAttribute("sys.proc", "mgm.cmd=quota&mgm.subcmd=lsuser&mgm.format=fuse");
     eosView->updateFileStore(fmd.get());
   }
 

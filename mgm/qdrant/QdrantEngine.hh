@@ -71,6 +71,7 @@ public:
     std::string embedModel = "text-embedding";
     std::string embedToken;
     std::string ranker = "bm25";
+    std::string backend = "qdrant";
     int overfetch = 5;
     uint64_t maxBytes = 32ull * 1024ull * 1024ull;
   };

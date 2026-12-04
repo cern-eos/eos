@@ -247,6 +247,8 @@ QdrantIndexer::Refresh()
         eos::common::QdrantConfigField(fields, eos::common::kQdrantFieldEmbedToken);
     mRanker = eos::common::CanonicalRanker(
         eos::common::QdrantConfigField(fields, eos::common::kQdrantFieldRanker));
+    mBackend = eos::common::CanonicalBackend(
+        eos::common::QdrantConfigField(fields, eos::common::kQdrantFieldBackend));
   } catch (const std::exception& e) {
     eos_static_debug("msg=\"qdrant indexer config lookup failed\" emsg=\"%s\"", e.what());
     const std::lock_guard<std::mutex> lock(mMutex);
@@ -456,6 +458,7 @@ QdrantIndexer::Run(ThreadAssistant& assistant)
       settings.embedEndpoint = mEmbedEndpoint;
       settings.embedModel = mEmbedModel;
       settings.embedToken = mEmbedToken;
+      settings.backend = mBackend;
       client.Update(std::move(settings));
     }
 
@@ -587,39 +590,47 @@ QdrantIndexer::Run(ThreadAssistant& assistant)
       }
 
       if (eos::common::IsBm25Ranker(mRanker)) {
-        std::vector<eos::common::SparseVector> vectors;
-        vectors.reserve(chunks.size());
+        if (eos::common::IsOpenSearchBackend(mBackend)) {
+          if (!client.UpsertSparse(job.fid, job.checksum, chunks, {}, error)) {
+            retry(error.empty() ? "opensearch index failed" : error);
+            continue;
+          }
+        } else {
+          std::vector<eos::common::SparseVector> vectors;
+          vectors.reserve(chunks.size());
 
-        for (const auto& chunk : chunks) {
-          vectors.push_back(eos::common::Bm25AsciiVector(chunk, false));
-        }
-
-        const bool any = std::any_of(vectors.begin(), vectors.end(),
-                                     [](const eos::common::SparseVector& vector) {
-                                       return !vector.indices.empty();
-                                     });
-
-        if (!any) {
-          std::string preview;
-          preview.reserve(60);
-
-          for (unsigned char byte : text) {
-            if (preview.size() >= 60) {
-              break;
-            }
-
-            preview.push_back(
-                byte >= 32 && byte < 127 && byte != '"' ? static_cast<char>(byte) : ' ');
+          for (const auto& chunk : chunks) {
+            vectors.push_back(eos::common::Bm25AsciiVector(chunk, false));
           }
 
-          skip("no indexable terms in " + std::to_string(text.size()) +
-               " extracted bytes \"" + preview + "\"");
-          continue;
-        }
+          const bool any = std::any_of(vectors.begin(), vectors.end(),
+                                       [](const eos::common::SparseVector& vector) {
+                                         return !vector.indices.empty();
+                                       });
 
-        if (!client.UpsertSparse(job.fid, job.checksum, chunks, vectors, error)) {
-          retry(error.empty() ? "empty bm25 vector" : error);
-          continue;
+          if (!any) {
+            std::string preview;
+            preview.reserve(60);
+
+            for (unsigned char byte : text) {
+              if (preview.size() >= 60) {
+                break;
+              }
+
+              preview.push_back(byte >= 32 && byte < 127 && byte != '"'
+                                    ? static_cast<char>(byte)
+                                    : ' ');
+            }
+
+            skip("no indexable terms in " + std::to_string(text.size()) +
+                 " extracted bytes \"" + preview + "\"");
+            continue;
+          }
+
+          if (!client.UpsertSparse(job.fid, job.checksum, chunks, vectors, error)) {
+            retry(error.empty() ? "empty bm25 vector" : error);
+            continue;
+          }
         }
       } else {
         std::vector<std::vector<float>> vectors;

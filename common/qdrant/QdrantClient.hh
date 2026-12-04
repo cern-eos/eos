@@ -32,9 +32,10 @@
 EOSCOMMONNAMESPACE_BEGIN
 
 //------------------------------------------------------------------------------
-//! Talks to one Qdrant collection and one OpenAI-compatible embedder.
-//! The MGM uses it for search and deletion. Each FST indexer uses its own
-//! instance to embed and upsert the replicas it scanned.
+//! Talks to one Qdrant collection or one OpenSearch index, and to one
+//! OpenAI-compatible embedder. The MGM uses it for search and deletion.
+//! Each FST indexer uses its own instance to embed and upsert the replicas
+//! it scanned. `backend` is `qdrant` unless it is `opensearch`.
 //------------------------------------------------------------------------------
 class QdrantClient {
 public:
@@ -42,6 +43,7 @@ public:
     std::string endpoint;
     std::string apiKey;
     std::string collection = "eos";
+    std::string backend = "qdrant";
     std::string embedEndpoint;
     std::string embedModel = "text-embedding";
     std::string embedToken;
@@ -61,20 +63,32 @@ public:
                     const std::vector<SparseVector>& vectors, std::string& error);
   bool Search(const std::vector<float>& vector, int limit, long& status,
               std::string& body, std::string& error);
+  //! `query` is the caller's text. OpenSearch BM25 searches that text.
+  //! Qdrant ignores it and searches `vector`.
   bool SearchSparse(const SparseVector& vector, int limit, long& status,
-                    std::string& body, std::string& error);
+                    std::string& body, std::string& error, const std::string& query = {});
 
 private:
   Settings CopySettings();
   bool EnsureCollection(const Settings& settings, const std::vector<float>& probe,
                         std::string& error);
   bool EnsureSparseCollection(const Settings& settings, std::string& error);
+  bool OpenSearchDelete(uint64_t fid, std::string& error);
+  bool OpenSearchUpsert(uint64_t fid, const std::string& checksum,
+                        const std::vector<std::string>& chunks,
+                        const std::vector<std::vector<float>>* vectors,
+                        const std::string& model, std::string& error);
+  bool OpenSearchSearch(const std::string& query, const std::vector<float>* vector,
+                        int limit, long& status, std::string& body, std::string& error);
+  bool EnsureOpenSearch(const Settings& settings, int dimension, std::string& error);
 
   std::mutex mMutex;
   Settings mSettings;
   bool mReady = false;
   bool mSparseReady = false;
+  bool mOpenSearchReady = false;
   int mDim = 0;
+  int mOpenSearchDim = 0;
 };
 
 EOSCOMMONNAMESPACE_END
