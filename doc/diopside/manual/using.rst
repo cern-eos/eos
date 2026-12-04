@@ -2386,7 +2386,7 @@ The syntax in the FUSE configuration file is as shown:
 
 
 Per-Space Encryption Keys
-"""""""""""""""""""""""""
+^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Instead of every client bringing its own secret, an instance can define an
 encryption key per space:
