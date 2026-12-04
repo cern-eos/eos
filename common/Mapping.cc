@@ -458,7 +458,13 @@ Mapping::IdMap(const XrdSecEntity* client, const char* env, const char* tident,
 
   // unix mapping
   if ((vid.prot == "unix")) {
-    if (authz_obj && authz.length()) {
+    // An EOS token is checked below from its own ACL. It is not a scoped
+    // bearer: marking it tokenAuth refuses /proc commands such as mkdir
+    // before that ACL is applied.
+    const bool plugin_token =
+        authz_obj && !authz.empty() && !EosTok::IsEosCredential(authz);
+
+    if (plugin_token) {
       token_auth = true;
 
       if (authz_obj->Access(client, path.c_str(), acc_op, &Env) == XrdAccPriv_None) {

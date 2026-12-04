@@ -631,4 +631,41 @@ TEST(Mapping, UnixLoginIsNotTokenAuth)
   EXPECT_FALSE(vid.tokenAuth);
 }
 
+// eos mkdir with EOSAUTHZ=zteos64:... is a unix login whose authz is an EOS
+// token. The token ACL allows the command. It must not be refused as a bearer.
+TEST(Mapping, UnixEosTokenIsNotTokenAuth)
+{
+  using namespace eos::common;
+  XrdSecEntity client("unix");
+  std::string name{"root"};
+  std::string host{"localhost"};
+  std::string tident{"root.1:1@localhost"};
+  client.name = name.data();
+  client.host = host.data();
+  client.tident = tident.c_str();
+  TokenUserAuthz authz("nobody");
+  VirtualIdentity vid;
+  Mapping::IdMap(&client, "authz=zteos64:not-a-valid-token", tident.c_str(), vid,
+                 &authz, AOP_Stat, "/proc/user/", false);
+  EXPECT_FALSE(vid.tokenAuth);
+}
+
+// A non-EOS authz on unix is a scoped bearer and must not run /proc commands.
+TEST(Mapping, UnixScopedBearerIsTokenAuth)
+{
+  using namespace eos::common;
+  XrdSecEntity client("unix");
+  std::string name{"root"};
+  std::string host{"localhost"};
+  std::string tident{"root.1:1@localhost"};
+  client.name = name.data();
+  client.host = host.data();
+  client.tident = tident.c_str();
+  TokenUserAuthz authz("nobody");
+  VirtualIdentity vid;
+  Mapping::IdMap(&client, "authz=not-an-eos-token", tident.c_str(), vid, &authz,
+                 AOP_Stat, "/proc/user/", false);
+  EXPECT_TRUE(vid.tokenAuth);
+}
+
 EOSCOMMONTESTING_END
