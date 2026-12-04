@@ -447,9 +447,9 @@ public:
                           bool immediate = false);
 
   //----------------------------------------------------------------------------
-  //! True while the MGM publishes document indexing as switched on.
+  //! True while a write close should queue the file. Scan-only mode is false.
   //----------------------------------------------------------------------------
-  bool DocumentIndexEnabled();
+  bool DocumentIndexOnClose();
   int mHttpdPort; ///< listening port of the http server
   //! Embedded http server if available
   std::unique_ptr<eos::fst::HttpServer> mHttpd;

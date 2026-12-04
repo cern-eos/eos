@@ -725,6 +725,16 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
           }
         }
 
+        if (!strcmp("qdrant_docling", var)) {
+          if (!(val = Config.GetWord())) {
+            Eroute.Emsg("Config", "argument for qdrant_docling is invalid");
+            NoGo = 1;
+          } else {
+            mQdrantDocling = val;
+            Eroute.Say("=====> mgmofs.qdrant_docling : ", mQdrantDocling.c_str());
+          }
+        }
+
         if (!strcmp("qdrant_backend", var)) {
           if (!(val = Config.GetWord())) {
             Eroute.Emsg("Config", "argument for qdrant_backend is invalid");
@@ -2347,6 +2357,7 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
     qdrant.embedToken = mQdrantEmbedToken;
     qdrant.ranker = mQdrantRanker;
     qdrant.backend = mQdrantBackend;
+    qdrant.docling = mQdrantDocling;
     qdrant.overfetch = mQdrantOverfetch;
     qdrant.maxBytes = mQdrantMaxBytes;
     eos_static_info("%s", "msg=\"starting qdrant engine\"");

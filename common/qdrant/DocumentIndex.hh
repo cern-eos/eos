@@ -36,6 +36,9 @@ EOSCOMMONNAMESPACE_BEGIN
 //! array bound and rejects a const char*.
 inline constexpr char kQdrantConfigKey[] = "eos-qdrant-config";
 inline constexpr char kQdrantFieldEnabled[] = "enabled";
+inline constexpr char kQdrantEnabledOn[] = "1";
+inline constexpr char kQdrantEnabledScan[] = "scan";
+inline constexpr char kQdrantEnabledOff[] = "0";
 inline constexpr char kQdrantFieldMaxBytes[] = "maxbytes";
 inline constexpr char kQdrantFieldEndpoint[] = "endpoint";
 inline constexpr char kQdrantFieldApiKey[] = "apikey";
@@ -45,6 +48,7 @@ inline constexpr char kQdrantFieldEmbedModel[] = "embed-model";
 inline constexpr char kQdrantFieldEmbedToken[] = "embed-token";
 inline constexpr char kQdrantFieldRanker[] = "ranker";
 inline constexpr char kQdrantFieldBackend[] = "backend";
+inline constexpr char kQdrantFieldDocling[] = "docling";
 inline constexpr char kIndexBackendQdrant[] = "qdrant";
 inline constexpr char kIndexBackendOpenSearch[] = "opensearch";
 inline constexpr char kQdrantQueueKey[] = "eos-qdrant-index";
@@ -68,6 +72,19 @@ inline bool
 IsOpenSearchBackend(std::string_view backend)
 {
   return backend == kIndexBackendOpenSearch;
+}
+
+//! `1` indexes on write close and on the disk scan. `scan` waits for the scan.
+inline bool
+QdrantIndexingEnabled(std::string_view mode)
+{
+  return mode == kQdrantEnabledOn || mode == kQdrantEnabledScan;
+}
+
+inline bool
+QdrantIndexOnClose(std::string_view mode)
+{
+  return mode == kQdrantEnabledOn;
 }
 
 inline std::string

@@ -70,9 +70,13 @@ public:
                std::string lfn, std::string checksum, uint64_t size,
                bool immediate = false);
 
-  //! True while the MGM publishes indexing as switched on. Refreshed every
-  //! 30 s by the worker, so a caller can skip work that would not be queued.
+  //! True while the MGM publishes indexing as switched on, including scan-only.
+  //! Refreshed every 30 s by the worker, so a caller can skip work that would
+  //! not be queued.
   bool Enabled();
+
+  //! True when a write close should queue the file. Scan-only mode is false.
+  bool IndexOnClose();
 
 private:
   struct Job {
@@ -100,6 +104,7 @@ private:
   std::mutex mMutex;
   std::vector<Job> mQueue;
   bool mEnabled = false;
+  bool mIndexOnClose = false;
   uint64_t mMaxBytes = 32ull * 1024ull * 1024ull;
   std::string mEndpoint;
   std::string mApiKey;
@@ -109,6 +114,7 @@ private:
   std::string mEmbedToken;
   std::string mRanker = "bm25";
   std::string mBackend = "qdrant";
+  std::string mDocling;
 };
 
 EOSFSTNAMESPACE_END

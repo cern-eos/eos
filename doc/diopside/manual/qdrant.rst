@@ -40,6 +40,7 @@ restart. The API key is not written to the log and is not returned to clients.
    mgmofs.qdrant_ranker bm25
    mgmofs.qdrant_overfetch 5
    mgmofs.qdrant_maxbytes 32M
+   mgmofs.qdrant_docling http://127.0.0.1:5001
 
 To use an embedding model instead of BM25, set the ranker and the three
 embedder values. ``embed_endpoint`` is the HTTPS URL of an OpenAI-compatible
@@ -112,18 +113,34 @@ takes effect without a restart:
 .. code-block:: bash
 
    eos space config default space.qdrant.index=1
+   eos space config default space.qdrant.index=scan
    eos space config default space.qdrant.index=0
 
-Accepted values are ``1``, ``true``, ``0``, and ``false``. The default is off.
-Other spaces and other values are rejected.
+Accepted values are ``1``, ``true``, ``scan``, ``0``, and ``false``. The
+default is off. ``1`` and ``true`` queue a file on the entry server when its
+write closes, and the disk scan queues anything that close did not. ``scan``
+leaves the close path alone and indexes a file when the disk scan first sees
+its checksum. Other spaces and other values are rejected.
 
-A successful write close on the entry server queues that file immediately.
-The other replicas are not queued on close. The FST indexer re-reads the
-local replica, extracts the text, and upserts the index without waiting for
-the disk scan. With the default ranker and the Qdrant backend the FST
+``1`` and ``true`` queue the entry server on a successful write close. The
+other replicas are not queued on close. The FST indexer re-reads the local
+replica, extracts the text, and upserts the index without waiting for the
+disk scan. ``scan`` waits for that scan. With the default ranker and the
+Qdrant backend the FST
 turns each chunk into a BM25 sparse vector. With OpenSearch it sends the
 chunk text and does not build that vector. No embedding server is contacted.
 PDF text is extracted in the FST process with Poppler (``poppler-cpp``).
+When ``qdrant_docling`` is set, each FST also sends that PDF to the Docling
+Serve at that URL and indexes the Markdown it returns. The URL is used by
+the FST, so ``http://127.0.0.1:5001`` is the Docling process on the same
+host. Docling is asked for pages 1–32, with OCR for bitmap pages and tables
+in fast mode. The file is indexed only when Docling returns ``success`` or
+``partial_success``. A timeout, a connection failure, or any other error
+leaves the checksum out of the catalog, so a later scan tries again. An
+empty Markdown result is a completed conversion and is recorded as no text.
+A ``docx`` is sent only when the built-in reader finds no text. An empty
+``qdrant_docling`` leaves both on
+the built-in readers. Files already recorded in the catalog are not sent.
 PNG, JPEG, TIFF, GIF, BMP, and WebP images are recognized with Tesseract
 (``eng`` traineddata) and indexed as text. The long edge is scaled to at most
 2000 pixels before recognition. The scan still runs, by default every

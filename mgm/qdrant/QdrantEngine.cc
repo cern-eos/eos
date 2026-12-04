@@ -193,6 +193,10 @@ QdrantEngine::QdrantEngine(Config config, const eos::QdbContactDetails& qdb)
 
   mConfig.backend = eos::common::CanonicalBackend(mConfig.backend);
 
+  if (!mConfig.docling.empty() && mConfig.docling.find("://") == std::string::npos) {
+    mConfig.docling.insert(0, "http://");
+  }
+
   auto trimSlash = [](std::string value) {
     while (!value.empty() && value.back() == '/') {
       value.pop_back();
@@ -205,6 +209,7 @@ QdrantEngine::QdrantEngine(Config config, const eos::QdbContactDetails& qdb)
   }
 
   mConfig.endpoint = trimSlash(mConfig.endpoint);
+  mConfig.docling = trimSlash(mConfig.docling);
 
   if (!mConfig.embedEndpoint.empty() &&
       mConfig.embedEndpoint.find("://") == std::string::npos) {
@@ -279,15 +284,40 @@ QdrantEngine::IndexingSwitchOn() const
 
     const std::string value =
         it->second->GetConfigMember(eos::common::SPACE_QDRANT_INDEX);
-    return value == "1" || value == "true";
+    return value == "1" || value == "true" || value == eos::common::kQdrantEnabledScan;
   } catch (const std::exception& e) {
     eos_static_debug("msg=\"failed to read space.qdrant.index\" emsg=\"%s\"", e.what());
     return false;
   }
 }
 
+std::string
+QdrantEngine::IndexingMode() const
+{
+  if (!IndexingSwitchOn()) {
+    return eos::common::kQdrantEnabledOff;
+  }
+
+  try {
+    eos::common::RWMutexReadLock lock(FsView::gFsView.ViewMutex);
+    const auto it = FsView::gFsView.mSpaceView.find("default");
+
+    if (it == FsView::gFsView.mSpaceView.end() || it->second == nullptr) {
+      return eos::common::kQdrantEnabledOff;
+    }
+
+    const std::string value =
+        it->second->GetConfigMember(eos::common::SPACE_QDRANT_INDEX);
+    return value == eos::common::kQdrantEnabledScan ? eos::common::kQdrantEnabledScan
+                                                    : eos::common::kQdrantEnabledOn;
+  } catch (const std::exception& e) {
+    eos_static_debug("msg=\"failed to read space.qdrant.index\" emsg=\"%s\"", e.what());
+    return eos::common::kQdrantEnabledOff;
+  }
+}
+
 void
-QdrantEngine::PublishEnabled(bool enabled)
+QdrantEngine::PublishEnabled(const std::string& mode)
 {
   if (mQcl == nullptr) {
     return;
@@ -313,7 +343,8 @@ QdrantEngine::PublishEnabled(bool enabled)
     present.emplace_back(value);
   };
 
-  store(eos::common::kQdrantFieldEnabled, enabled ? "1" : "0");
+  store(eos::common::kQdrantFieldEnabled,
+        mode.empty() ? eos::common::kQdrantEnabledOff : mode);
   store(eos::common::kQdrantFieldMaxBytes, std::to_string(mConfig.maxBytes));
   // FSTs read these to index locally. The api-key is not returned to clients.
   store(eos::common::kQdrantFieldEndpoint, mConfig.endpoint);
@@ -324,6 +355,7 @@ QdrantEngine::PublishEnabled(bool enabled)
   store(eos::common::kQdrantFieldEmbedToken, mConfig.embedToken);
   store(eos::common::kQdrantFieldRanker, mConfig.ranker);
   store(eos::common::kQdrantFieldBackend, mConfig.backend);
+  store(eos::common::kQdrantFieldDocling, mConfig.docling);
 
   if (present.empty()) {
     return;
@@ -567,8 +599,9 @@ QdrantEngine::Run(ThreadAssistant& assistant)
         gOFS != nullptr && gOFS->mMaster != nullptr && gOFS->mMaster->IsMaster();
 
     if (master) {
-      const bool enabled = HasEndpoint() && IndexingSwitchOn();
-      PublishEnabled(enabled);
+      const std::string mode =
+          HasEndpoint() ? IndexingMode() : eos::common::kQdrantEnabledOff;
+      PublishEnabled(mode);
       PersistDeletions();
       DrainTombstones();
     }

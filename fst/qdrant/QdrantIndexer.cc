@@ -24,6 +24,7 @@
 #include "fst/qdrant/QdrantIndexer.hh"
 #include "common/Logging.hh"
 #include "common/qdrant/Bm25.hh"
+#include "common/qdrant/DoclingClient.hh"
 #include "common/qdrant/DocumentIndex.hh"
 #include "common/qdrant/QdrantClient.hh"
 #include "fst/XrdFstOfs.hh"
@@ -33,11 +34,13 @@
 #include "qclient/Reply.hh"
 #include "qclient/structures/QHash.hh"
 #include <algorithm>
+#include <cctype>
 #include <cerrno>
 #include <chrono>
 #include <cstdlib>
 #include <ctime>
 #include <fcntl.h>
+#include <string_view>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -205,22 +208,31 @@ QdrantIndexer::Enabled()
 }
 
 bool
+QdrantIndexer::IndexOnClose()
+{
+  const std::lock_guard<std::mutex> lock(mMutex);
+  return mIndexOnClose;
+}
+
+bool
 QdrantIndexer::Refresh()
 {
   if (mQcl == nullptr) {
     const std::lock_guard<std::mutex> lock(mMutex);
     mEnabled = false;
+    mIndexOnClose = false;
     return false;
   }
 
   try {
     qclient::QHash config(*mQcl, eos::common::kQdrantConfigKey);
     const auto fields = config.hgetall();
-    const bool enabled =
-        eos::common::QdrantConfigField(fields, eos::common::kQdrantFieldEnabled) == "1";
+    const std::string mode =
+        eos::common::QdrantConfigField(fields, eos::common::kQdrantFieldEnabled);
     {
       const std::lock_guard<std::mutex> lock(mMutex);
-      mEnabled = enabled;
+      mEnabled = eos::common::QdrantIndexingEnabled(mode);
+      mIndexOnClose = eos::common::QdrantIndexOnClose(mode);
     }
     const std::string bytes =
         eos::common::QdrantConfigField(fields, eos::common::kQdrantFieldMaxBytes);
@@ -249,10 +261,12 @@ QdrantIndexer::Refresh()
         eos::common::QdrantConfigField(fields, eos::common::kQdrantFieldRanker));
     mBackend = eos::common::CanonicalBackend(
         eos::common::QdrantConfigField(fields, eos::common::kQdrantFieldBackend));
+    mDocling = eos::common::QdrantConfigField(fields, eos::common::kQdrantFieldDocling);
   } catch (const std::exception& e) {
     eos_static_debug("msg=\"qdrant indexer config lookup failed\" emsg=\"%s\"", e.what());
     const std::lock_guard<std::mutex> lock(mMutex);
     mEnabled = false;
+    mIndexOnClose = false;
     return false;
   }
 
@@ -574,7 +588,38 @@ QdrantIndexer::Run(ThreadAssistant& assistant)
         continue;
       }
 
-      const std::string text = eos::common::ExtractDocumentText(job.lfn, bytes);
+      std::string text = eos::common::ExtractDocumentText(job.lfn, bytes);
+      const auto endsWith = [](std::string_view value, std::string_view suffix) {
+        if (value.size() < suffix.size()) {
+          return false;
+        }
+
+        for (size_t i = 0; i < suffix.size(); ++i) {
+          const auto left =
+              static_cast<unsigned char>(value[value.size() - suffix.size() + i]);
+          const auto right = static_cast<unsigned char>(suffix[i]);
+
+          if (std::tolower(left) != std::tolower(right)) {
+            return false;
+          }
+        }
+
+        return true;
+      };
+      const bool pdf = endsWith(job.lfn, ".pdf");
+
+      if (!mDocling.empty() && (pdf || (endsWith(job.lfn, ".docx") && text.empty()))) {
+        std::string markdown;
+        std::string doclingError;
+
+        if (!eos::common::FetchDoclingMarkdown(mDocling, job.lfn, bytes, pdf, markdown,
+                                               doclingError)) {
+          retry(doclingError.empty() ? "docling extract failed" : doclingError);
+          continue;
+        }
+
+        text = std::move(markdown);
+      }
 
       const auto chunks = eos::common::ChunkDocumentText(text);
 

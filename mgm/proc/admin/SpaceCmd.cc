@@ -1159,10 +1159,10 @@ void SpaceCmd::ConfigSubcmd(const eos::console::SpaceProto_ConfigProto& config,
             ret_c = EINVAL;
             std_err.str("error: space.qdrant.index can only be set on the "
                         "default space");
-          } else if ((value != "1") && (value != "true") && (value != "0") &&
-                     (value != "false")) {
+          } else if ((value != "1") && (value != "true") && (value != "scan") &&
+                     (value != "0") && (value != "false")) {
             ret_c = EINVAL;
-            std_err.str("error: value has to be 1, true, 0 or false");
+            std_err.str("error: value has to be 1, true, scan, 0 or false");
           } else if (!space->SetConfigMember(key, value)) {
             ret_c = EIO;
             std_err.str("error: cannot set space config value");

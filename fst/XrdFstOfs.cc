@@ -505,9 +505,9 @@ XrdFstOfs::QueueDocumentIndex(uint64_t fid, eos::common::FileSystem::fsid_t fsid
 }
 
 bool
-XrdFstOfs::DocumentIndexEnabled()
+XrdFstOfs::DocumentIndexOnClose()
 {
-  return mQdrantIndexer && mQdrantIndexer->Enabled();
+  return mQdrantIndexer && mQdrantIndexer->IndexOnClose();
 }
 
 //------------------------------------------------------------------------------

@@ -1227,8 +1227,8 @@ EnqueueDocument(eos::common::FileId::fileid_t fid, eos::common::FileSystem::fsid
       try {
         qclient::QHash config(*gOFS.mQcl, eos::common::kQdrantConfigKey);
         const auto fields = config.hgetall();
-        enabled = eos::common::QdrantConfigField(fields,
-                                                 eos::common::kQdrantFieldEnabled) == "1";
+        enabled = eos::common::QdrantIndexingEnabled(
+            eos::common::QdrantConfigField(fields, eos::common::kQdrantFieldEnabled));
         const std::string bytes =
             eos::common::QdrantConfigField(fields, eos::common::kQdrantFieldMaxBytes);
 

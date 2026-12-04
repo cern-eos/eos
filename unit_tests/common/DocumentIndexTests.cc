@@ -20,6 +20,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.*
  ************************************************************************/
 
+#include "common/qdrant/DoclingClient.hh"
 #include "common/qdrant/DocumentIndex.hh"
 #include "gtest/gtest.h"
 #include <chrono>
@@ -251,4 +252,45 @@ TEST(DocumentIndex, ChunksOverlapAndCap)
   EXPECT_LE(chunks.size(), eos::common::kQdrantMaxChunks);
   EXPECT_LE(chunks.front().size(), eos::common::kQdrantChunkChars);
   EXPECT_TRUE(eos::common::ChunkDocumentText("   \n\t").empty());
+}
+
+TEST(DocumentIndex, DoclingMarkdownAcceptsPartialSuccess)
+{
+  std::string markdown;
+  std::string error;
+  EXPECT_TRUE(eos::common::DoclingMarkdownFromResponse(
+      R"({"status":"partial_success","document":{"md_content":"  column one  "}})",
+      markdown, error));
+  EXPECT_EQ(markdown, "column one");
+  EXPECT_TRUE(error.empty());
+}
+
+TEST(DocumentIndex, DoclingMarkdownRejectsFailure)
+{
+  std::string markdown;
+  std::string error;
+  EXPECT_FALSE(eos::common::DoclingMarkdownFromResponse(
+      R"({"status":"failure","document":{"md_content":"kept secret"}})", markdown,
+      error));
+  EXPECT_TRUE(markdown.empty());
+  EXPECT_EQ(error, "docling status is failure");
+}
+
+TEST(DocumentIndex, DoclingMarkdownAcceptsEmptySuccess)
+{
+  std::string markdown;
+  std::string error;
+  EXPECT_TRUE(eos::common::DoclingMarkdownFromResponse(
+      R"({"status":"success","document":{"md_content":" \n "}})", markdown, error));
+  EXPECT_TRUE(markdown.empty());
+  EXPECT_TRUE(error.empty());
+}
+
+TEST(DocumentIndex, DoclingMarkdownRejectsInvalidJson)
+{
+  std::string markdown;
+  std::string error;
+  EXPECT_FALSE(eos::common::DoclingMarkdownFromResponse("{", markdown, error));
+  EXPECT_TRUE(markdown.empty());
+  EXPECT_EQ(error, "docling returned invalid JSON");
 }

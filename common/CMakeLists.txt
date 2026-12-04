@@ -178,6 +178,7 @@ add_library(EosCommon-Objects OBJECT
   qdrant/Bm25.cc
   qdrant/DocumentIndex.cc
   qdrant/QdrantClient.cc
+  qdrant/DoclingClient.cc
 )
 
 # Avoid warnings related to bfd_get_section* macros being redefined

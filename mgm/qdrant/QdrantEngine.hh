@@ -72,6 +72,7 @@ public:
     std::string embedToken;
     std::string ranker = "bm25";
     std::string backend = "qdrant";
+    std::string docling;
     int overfetch = 5;
     uint64_t maxBytes = 32ull * 1024ull * 1024ull;
   };
@@ -123,7 +124,9 @@ public:
 private:
   void Run(ThreadAssistant& assistant);
   bool IndexingSwitchOn() const;
-  void PublishEnabled(bool enabled);
+  //! Published indexer mode: `1`, `scan`, or `0`.
+  std::string IndexingMode() const;
+  void PublishEnabled(const std::string& mode);
   void PersistDeletions();
   void DrainTombstones();
 

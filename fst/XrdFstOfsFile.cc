@@ -4636,8 +4636,9 @@ XrdFstOfsFile::QueueCompression()
 
 //------------------------------------------------------------------------------
 // Queue this replica for document indexing after a successful write close
-// on the entry server. The other replicas are left to the disk scan. The
-// indexer re-reads the local file, so this only hands it the path.
+// on the entry server. Scan-only mode returns before the file is queued.
+// The other replicas are left to the disk scan. The indexer re-reads the
+// local file, so this only hands it the path.
 //------------------------------------------------------------------------------
 void
 XrdFstOfsFile::QueueDocumentIndex()
@@ -4651,9 +4652,9 @@ XrdFstOfsFile::QueueDocumentIndex()
     return;
   }
 
-  // Checked before the plain-text probe below reads the replica: with
-  // indexing off, a write close must not pay for it.
-  if (!gOFS.DocumentIndexEnabled()) {
+  // Checked before the plain-text probe below reads the replica. Scan-only
+  // mode and a switched-off index must not pay for that read.
+  if (!gOFS.DocumentIndexOnClose()) {
     return;
   }
 

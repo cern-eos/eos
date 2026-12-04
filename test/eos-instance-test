@@ -1325,6 +1325,7 @@ runtest "### Quota     " unix SUCCESS "" eos quota set -u ${EOS_USER_UID} -p /eo
 runtest "### NomianlSp " unix SUCCESS "" eos space config default space.nominalsize=100T
 runtest "### QdrantIdx" unix SUCCESS "" eos space config default space.qdrant.index=1
 runtest "### QdrantIdx" unix ERROR   "" eos space config default space.qdrant.index=maybe
+runtest "### QdrantIdx" unix SUCCESS "" eos space config default space.qdrant.index=scan
 runtest "### QdrantIdx" unix SUCCESS "" eos space config default space.qdrant.index=0
 ################################################################################
 # Upload,Download,Stat,Rename
