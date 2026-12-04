@@ -3166,8 +3166,15 @@ scraped for printable text. Images are read with Tesseract (``eng``). Text,
 HTML, TeX, and Markdown are taken as they are. A file with another suffix is
 indexed when the first 8 KB are plain text.
 
-To convert with Docling, run ``docling-serve`` on each FST and point every
-FST at its own local service:
+To convert with Docling, install ``docling-serve`` on each FST node and enable
+the node-level unit. Every FST instance on that node shares this process:
+
+.. code-block:: bash
+
+   systemctl enable --now eos-docling
+
+The unit listens on ``127.0.0.1:5001``. ``/etc/sysconfig/eos-docling`` sets the
+binary and the bind address. Point the MGM at that URL:
 
 .. code-block:: text
 

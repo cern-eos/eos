@@ -1,0 +1,53 @@
+# ----------------------------------------------------------------------
+# File: eos-docling.service
+# ----------------------------------------------------------------------
+#
+# ************************************************************************
+# * EOS - the CERN Disk Storage System                                   *
+# * Copyright (C) 2026 CERN/Switzerland                                  *
+# *                                                                      *
+# * This program is free software: you can redistribute it and/or modify *
+# * it under the terms of the GNU General Public License as published by *
+# * the Free Software Foundation, either version 3 of the License, or    *
+# * (at your option) any later version.                                  *
+# *                                                                      *
+# * This program is distributed in the hope that it will be useful,      *
+# * but WITHOUT ANY WARRANTY; without even the implied warranty of       *
+# * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the        *
+# * GNU General Public License for more details.                         *
+# *                                                                      *
+# * You should have received a copy of the GNU General Public License    *
+# * along with this program.  If not, see <http://www.gnu.org/licenses/>.*
+# ************************************************************************
+#
+# One Docling Serve process per node. Every FST instance on the host sends
+# documents to it. Enable it only where docling-serve is installed:
+#   systemctl enable --now eos-docling
+
+[Unit]
+Description=EOS local Docling conversion service
+Documentation=https://github.com/docling-project/docling-serve
+Wants=network-online.target
+After=network-online.target local-fs.target
+
+[Service]
+Type=simple
+User=daemon
+Group=daemon
+# Models stay in a directory owned by this service. Several FST instances
+# share the process, so an FST restart does not reload them.
+CacheDirectory=eos-docling
+Environment=DOCLING_SERVE_BIN=/usr/bin/docling-serve
+Environment=UVICORN_HOST=127.0.0.1
+Environment=UVICORN_PORT=5001
+Environment=DOCLING_SERVE_ARTIFACTS_PATH=/var/cache/eos-docling
+Environment=XDG_CACHE_HOME=/var/cache/eos-docling
+EnvironmentFile=-/etc/sysconfig/eos-docling
+ExecStart=${DOCLING_SERVE_BIN} run --host ${UVICORN_HOST} --port ${UVICORN_PORT}
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

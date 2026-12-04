@@ -433,6 +433,8 @@ The EOS server installation
 %{_prefix}/lib/systemd/system/eos5-mgm@.service
 %{_prefix}/lib/systemd/system/eos5-qdb@.service
 %{_prefix}/lib/systemd/system/eos5.service
+%{_prefix}/lib/systemd/system/eos-docling.service
+%config(noreplace) %{_sysconfdir}/sysconfig/eos-docling
 %config(noreplace) %{_sysconfdir}/cron.d/eos-logs
 %config(noreplace) %{_sysconfdir}/cron.d/eos-reports
 %config(noreplace) %{_sysconfdir}/logrotate.d/eos-logs
