@@ -154,11 +154,12 @@ still runs, by default every four hours, and queues any document the close
 did not. Files already recorded in the catalog for the same checksum are not
 sent again.
 
-To convert with Docling, install the ``eos-docling`` package on each FST
-node. It provides one unit per host, shared by every FST instance, and leaves
-that unit disabled. ``docling-serve`` is installed separately. Point
-``DOCLING_SERVE_BIN`` in ``/etc/sysconfig/eos-docling`` at its executable,
-then enable the unit:
+To convert with Docling, install an ``eos-docling`` RPM built with
+``--with docling``. That build installs ``docling-serve`` into
+``/opt/eos-docling`` and points the unit at
+``/opt/eos-docling/bin/docling-serve``. The package leaves the unit disabled.
+Model files are downloaded on first use into ``/var/cache/eos-docling``.
+Enable the unit:
 
 .. code-block:: bash
 

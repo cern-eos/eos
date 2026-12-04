@@ -9,6 +9,25 @@
 # then pass the "--with server" flag to the rpmbuild command
 %bcond_with server
 
+# Docling Serve pulls in PyTorch. Leave it out of the regular server build
+# and pass "--with docling" to install it into the eos-docling RPM.
+%bcond_with docling
+%if %{with docling}
+%if 0%{?rhel} >= 10 || 0%{?fedora}
+BuildRequires: python3
+BuildRequires: python3-pip
+%global docling_python /usr/bin/python3
+%global docling_python_pkg python3
+%else
+BuildRequires: python3.11
+BuildRequires: python3.11-pip
+%global docling_python /usr/bin/python3.11
+%global docling_python_pkg python3.11
+%endif
+%global docling_prefix /opt/eos-docling
+%global docling_serve_version 1.41.0
+%endif
+
 # By default we build without clang. To enable it,
 # then pass the "--with clang" flag to the rpmbuild command
 %bcond_with clang
@@ -311,6 +330,38 @@ cd build
 export QA_RPATHS=3
 echo "Installed!"
 
+%if %{with docling}
+%{docling_python} -m venv --copies %{buildroot}%{docling_prefix}
+%{buildroot}%{docling_prefix}/bin/python -m pip install --disable-pip-version-check --no-cache-dir 'docling-serve==%{docling_serve_version}'
+DOCLING_ROOT=%{buildroot}%{docling_prefix} %{docling_python} - <<'PY'
+import os
+root = os.environ["DOCLING_ROOT"]
+build_prefix = root
+install_prefix = "/opt/eos-docling"
+for dirpath, _, files in os.walk(os.path.join(root, "bin")):
+    for name in files:
+        path = os.path.join(dirpath, name)
+        if os.path.islink(path):
+            continue
+        with open(path, "rb") as handle:
+            first = handle.readline()
+            rest = handle.read()
+        if not first.startswith(b"#!") or build_prefix.encode() not in first:
+            continue
+        first = first.replace(build_prefix.encode(), install_prefix.encode(), 1)
+        with open(path, "wb") as handle:
+            handle.write(first)
+            handle.write(rest)
+cfg = os.path.join(root, "pyvenv.cfg")
+with open(cfg, "r", encoding="utf-8") as handle:
+    text = handle.read().replace(build_prefix, install_prefix)
+with open(cfg, "w", encoding="utf-8") as handle:
+    handle.write(text)
+PY
+sed -i 's|^DOCLING_SERVE_BIN=.*|DOCLING_SERVE_BIN=%{docling_prefix}/bin/docling-serve|' \
+  %{buildroot}%{_sysconfdir}/sysconfig/eos-docling
+%endif
+
 %clean
 rm -rf $RPM_BUILD_ROOT
 
@@ -491,19 +542,31 @@ fi
 Summary: Node-level Docling conversion service for EOS FSTs
 Group: Applications/File
 ExclusiveArch: x86_64 aarch64
+AutoReqProv: no
 Requires: systemd
+%if %{with docling}
+Requires: %{docling_python_pkg}
+%endif
 
 %description -n eos-docling
 One Docling Serve process per host, shared by every FST instance on the node.
-The package ships the systemd unit and its sysconfig file. It does not install
-docling-serve and it does not enable the unit. Install docling-serve separately,
-point DOCLING_SERVE_BIN at it in /etc/sysconfig/eos-docling, then enable the
-service with systemctl enable --now eos-docling.
+%if %{with docling}
+This build installs docling-serve %{docling_serve_version} into /opt/eos-docling.
+Model files are downloaded on first use into /var/cache/eos-docling.
+%else
+This build ships the systemd unit and its sysconfig file. It does not install
+docling-serve. Rebuild with --with docling to include the program, or point
+DOCLING_SERVE_BIN at an existing executable.
+%endif
+The package does not enable the unit. Enable it with systemctl enable --now eos-docling.
 
 %files -n eos-docling
 %defattr(-, root, root, -)
 %{_prefix}/lib/systemd/system/eos-docling.service
 %config(noreplace) %{_sysconfdir}/sysconfig/eos-docling
+%if %{with docling}
+%{docling_prefix}
+%endif
 
 %post -n eos-docling
 if [ ! -f /etc/sysconfig/eos-yum-noscripts ]; then

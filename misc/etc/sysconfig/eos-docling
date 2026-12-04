@@ -21,11 +21,13 @@
 # ************************************************************************
 
 # One Docling Serve process for every FST instance on this node.
-# The eos-docling RPM ships this file and the unit. docling-serve itself is
-# installed separately. Point DOCLING_SERVE_BIN at it, then:
+# rpmbuild --with server --with docling installs docling-serve into
+# /opt/eos-docling and rewrites DOCLING_SERVE_BIN. A build without
+# --with docling leaves that path for an executable you provide.
 #   systemctl enable --now eos-docling
 
-# Point this at the virtualenv executable when it is not in /usr/bin.
+# The eos-docling RPM built with --with docling sets this to
+# /opt/eos-docling/bin/docling-serve. Point it elsewhere to use another install.
 DOCLING_SERVE_BIN=/usr/bin/docling-serve
 
 # Bound to localhost. mgmofs.qdrant_docling publishes the same address.
