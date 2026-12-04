@@ -27,6 +27,100 @@ Bug
 * FUSEX: Add timeouts to accesses to links under /proc/pid to avoid kernel deadlock
 
 
+``v5.5.8 Diopside``
+===================
+
+2026-12-04
+
+Note
+-----
+
+* Update eos-xrootd dependency to 6.2.2.
+
+
+Epic
+-----
+
+* [EOS-6713] - MGM/HTTP: Harden token authentication of the WLCG Tape REST API
+
+Bug
+-----
+
+* [EOS-6665] - MGM: Overwriting an encrypted or obfuscated file reuses its old keys and the new contents read back as garbage
+* [EOS-6668] - MGM: Restoring a file version copies the encryption keys of the current file, so the restored contents can no longer be read
+* [EOS-6671] - MGM: An overwrite with eos.versioning=0 deletes the version folder and drops the file's xattrs
+* [EOS-6672] - MGM/HTTP: Token scope bypass and missing authentication on the WLCG Tape REST API
+* [EOS-6673] - MGM: A versioned overwrite stores the space attributes on the new file version
+* [EOS-6674] - MGM: Removing the last hard link leaves its versioned target in the version folder
+* [EOS-6676] - MGM: PIO should use gateway model if encryption/obfuscation is required
+* [EOS-6680] - MGM: Conversions fail or corrupt files when the default space sets sys.file.obfuscate=1
+* [EOS-6681] - NS: ContainerAccounting loses tree size deltas when a directory is removed or moved before they are applied
+* [EOS-6686] - MGM: Two renames that swap two files lose both files
+* [EOS-6688] - MGM: rm in a sticky-bit directory skips the recycle bin and the quota
+* [EOS-6689] - MGM: Symlinks are not counted in quota; "file register -u" errors
+* [EOS-6690] - MGM: "fs dropdeletion" leaves leftovers and wipes the whole list
+* [EOS-6691] - MGM: Races between recycle purge and restore
+* [EOS-6694] - MGM: A move loses the entry when the target name appears meanwhile
+* [EOS-6695] - MGM: Directory move updates the tree quota before the move
+* [EOS-6696] - MGM: Writers that use only MD locks are not excluded from FUSE
+* [EOS-6697] - MGM: FUSE directory moves can create a cycle or detach a tree
+* [EOS-6698] - MGM: "eos register" and "eos file versions" can abort the MGM
+* [EOS-6700] - MGM: "mkdir -p" reports success when the last step fails
+* [EOS-6701] - MGM: rm acts on a file that a rename changed during the delete workflow
+* [EOS-6704] - MGM: A file removed while open creates it comes back as an orphan record
+* [EOS-6705] - MGM: A conversion merge attaches new replicas to a file removed while the job runs
+* [EOS-6706] - MGM/CONSOLE: Recursive operations mishandle names that contain " -> "
+* [EOS-6707] - MGM/CONSOLE: "ns benchmark" takes "prefix=..." as a relative path
+* [EOS-6708] - Lost fusex writes after broken xroot connection
+* [EOS-6716] - MGM/COMMON: Treat an empty token user name as absent
+* [EOS-6717] - COMMON: Reset the token user name before every token check
+* [EOS-6718] - MGM: Refuse tape REST paths with . or .. components
+* [EOS-6720] - MGM: Answer 401 to tape REST requests without credentials
+* [EOS-6721] - MGM: Refuse a tape REST change whose token authorizes none of the files
+* [EOS-6722] - MGM: Refuse a tape REST query whose token authorizes none of the files
+* [EOS-6729] - COMMON: Do not let the VOMS mapping replace the identity of an HTTPS token request
+* [EOS-6730] - COMMON: Map an HTTPS request with a WLCG token or macaroon only by the token
+* [EOS-6732] - MGM: A concurrent eos file touch of one new file fails for one client now and then
+* [EOS-6734] - MGM: rm fails with EIO while a recycle purge removes the empty date directories, and eos rm can report it as success
+* [EOS-6742] - MGM/CONSOLE: "eos --json recycle ls" prints the text table when the recycle bin has entries
+* [EOS-6743] - MGM/CONSOLE: "eos --json geosched show snapshot" gives only null entries
+* [EOS-6744] - CONSOLE: "eos --json version" lacks the fields of "eos version -m"
+* [EOS-6751] - Quota enforcement can be bypassed for move and rename operations
+
+Task
+-----
+
+* [EOS-6645] - Extended attributes on a file are not preserved on file overwrite
+* [EOS-6693] - MGM: Add the namespace contention test
+* [EOS-6710] - COMMON: Logger buffer pool becomes a bottleneck when many threads log at the same time
+* [EOS-6714] - TEST: Add a tape REST token instance test
+* [EOS-6715] - CI: Run the tape REST token tests in k8s_tape_rest
+* [EOS-6719] - TEST: Give the tape REST handler tests an authenticated identity
+* [EOS-6731] - TEST: Migrate eos-contention-test to BATS
+
+Improvement
+------------
+
+* [EOS-6675] - EOS WFE: Tape recall event dispatch rate degrades as workflow queue grows
+* [EOS-6678] - Remove as much as possible the global locking from the MGM code
+* [EOS-6679] - Drain RAIN file by moving stripes around
+* [EOS-6683] - Move eos to C++20 standard
+* [EOS-6684] - File adjustreplica should work as fsck repair
+* [EOS-6735] - FST: Shutdown does not terminate the process when the FST runs as PID 1 (containers)
+* [EOS-6653] - MGM: unbounded retention of failed drain jobs DrainFs::mJobsFailed grows MGM memory and could be problematic when drain destination selection always fails
+
+
+``v5.5.7 Diopside``
+===================
+
+2026-11-27
+
+Bug
+----
+
+* FUSEX: Add timeouts to accesses to links under /proc/pid to avoid kernel deadlock
+
+
 ``v5.5.6 Diopside``
 ===================
 
