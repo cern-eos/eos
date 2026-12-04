@@ -21,7 +21,8 @@
 # ************************************************************************
 
 # One Docling Serve process for every FST instance on this node.
-# Install the docling-serve package, then:
+# The eos-docling RPM ships this file and the unit. docling-serve itself is
+# installed separately. Point DOCLING_SERVE_BIN at it, then:
 #   systemctl enable --now eos-docling
 
 # Point this at the virtualenv executable when it is not in /usr/bin.

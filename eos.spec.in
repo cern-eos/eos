@@ -433,8 +433,6 @@ The EOS server installation
 %{_prefix}/lib/systemd/system/eos5-mgm@.service
 %{_prefix}/lib/systemd/system/eos5-qdb@.service
 %{_prefix}/lib/systemd/system/eos5.service
-%{_prefix}/lib/systemd/system/eos-docling.service
-%config(noreplace) %{_sysconfdir}/sysconfig/eos-docling
 %config(noreplace) %{_sysconfdir}/cron.d/eos-logs
 %config(noreplace) %{_sysconfdir}/cron.d/eos-reports
 %config(noreplace) %{_sysconfdir}/logrotate.d/eos-logs
@@ -484,6 +482,47 @@ if [ $1 = 0 ]; then
   echo "Stopping EOS services"
   systemctl stop eos@* > /dev/null 2>&1 || :
 fi
+fi
+
+#-------------------------------------------------------------------------------
+# Package eos-docling
+#-------------------------------------------------------------------------------
+%package -n eos-docling
+Summary: Node-level Docling conversion service for EOS FSTs
+Group: Applications/File
+ExclusiveArch: x86_64 aarch64
+Requires: systemd
+
+%description -n eos-docling
+One Docling Serve process per host, shared by every FST instance on the node.
+The package ships the systemd unit and its sysconfig file. It does not install
+docling-serve and it does not enable the unit. Install docling-serve separately,
+point DOCLING_SERVE_BIN at it in /etc/sysconfig/eos-docling, then enable the
+service with systemctl enable --now eos-docling.
+
+%files -n eos-docling
+%defattr(-, root, root, -)
+%{_prefix}/lib/systemd/system/eos-docling.service
+%config(noreplace) %{_sysconfdir}/sysconfig/eos-docling
+
+%post -n eos-docling
+if [ ! -f /etc/sysconfig/eos-yum-noscripts ]; then
+  systemctl daemon-reload > /dev/null 2>&1 || :
+fi
+
+%preun -n eos-docling
+if [ ! -f /etc/sysconfig/eos-yum-noscripts ]; then
+  if [ $1 = 0 ]; then
+    systemctl disable --now eos-docling > /dev/null 2>&1 || :
+  fi
+fi
+
+%postun -n eos-docling
+if [ ! -f /etc/sysconfig/eos-yum-noscripts ]; then
+  systemctl daemon-reload > /dev/null 2>&1 || :
+  if [ $1 -ge 1 ]; then
+    systemctl try-restart eos-docling > /dev/null 2>&1 || :
+  fi
 fi
 
 #-------------------------------------------------------------------------------

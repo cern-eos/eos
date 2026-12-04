@@ -138,10 +138,10 @@ chunk text and does not build that vector. No embedding server is contacted.
 PDF text is extracted in the FST process with Poppler (``poppler-cpp``).
 When ``qdrant_docling`` is set, each FST sends the selected files to the
 Docling Serve at that URL and indexes the Markdown it returns. On an FST node
-the ``eos-docling`` unit is that process, one per host, shared by every FST
-instance. Enable it with ``systemctl enable --now eos-docling``. The URL is
-used by the FST, so ``http://127.0.0.1:5001`` is the Docling process on the
-same host. Docling is asked for pages 1–32 of a PDF, with OCR for bitmap pages
+the ``eos-docling`` package provides that process, one per host, shared by
+every FST instance. The package does not enable the unit. Enable it with
+``systemctl enable --now eos-docling``. The URL is used by the FST, so
+``http://127.0.0.1:5001`` is the Docling process on the same host. Docling is asked for pages 1–32 of a PDF, with OCR for bitmap pages
 and tables in fast mode. With no ``qdrant_docling_suffixes`` every PDF is
 sent, and a docx is sent only when the built-in reader finds no text.
 ``*`` sends every indexed file. A comma-separated list sends only those
