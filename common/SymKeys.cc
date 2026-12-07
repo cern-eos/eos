@@ -582,6 +582,11 @@ SymKey::ZDeBase64(std::string& in, std::string& out)
   ssize_t valout_len = 0;
   Base64Decode(in64, valout, valout_len);
 
+  if (valout && (valout_len < 8)) {
+    free(valout);
+    return false;
+  }
+
   if (valout) {
     // first 8 bytes are the length of the decompressed data in hext
     std::string desthex;

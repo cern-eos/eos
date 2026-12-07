@@ -117,6 +117,18 @@ TEST(SymKeys, ZBase64RoundTrip)
 }
 
 //------------------------------------------------------------------------------
+// ZDeBase64 rejects a value shorter than the 8-byte length header
+//------------------------------------------------------------------------------
+TEST(SymKeys, ZDeBase64TooShort)
+{
+  // "YWJj" is the base64 encoding of "abc"
+  for (std::string in : {std::string("zbase64:"), std::string("zbase64:YWJj")}) {
+    std::string out;
+    ASSERT_FALSE(eos::common::SymKey::ZDeBase64(in, out)) << in;
+  }
+}
+
+//------------------------------------------------------------------------------
 // Base64 encoding of raw bytes (used for RFC 9530 Repr-Digest values)
 //------------------------------------------------------------------------------
 TEST(SymKeys, Base64EncodeBytes)
