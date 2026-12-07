@@ -72,6 +72,14 @@ load ../instance
   runtest "### Fileinfo   " unix SUCCESS "" eosj fileinfo "fid:${fid} | jq -r '.detached // .errormsg' | grep -w 'true\|tombstone'"
 }
 
+@test "fileinfo of a file without a checksum" {
+  # touch -n gives a file with an empty checksum: fileinfo must not abort the MGM
+  runtest "### Touch      " unix SUCCESS "" eos touch -n "/eos/$EOS_TEST_INSTANCE/test/instancetest/fileinfo/noxs"
+  runtest "### Fileinfo   " unix SUCCESS "" eos fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/fileinfo/noxs"
+  runtest "### Fileinfo   " unix SUCCESS "" eosj fileinfo "/eos/$EOS_TEST_INSTANCE/test/instancetest/fileinfo/noxs | jq -e '.id'"
+  runtest "### Rm         " unix SUCCESS "" eos rm "/eos/$EOS_TEST_INSTANCE/test/instancetest/fileinfo/noxs"
+}
+
 @test "clean up of the fileinfo tree" {
   runtest "### Rmdir      " unix SUCCESS "" eos rmdir "/eos/$EOS_TEST_INSTANCE/test/instancetest/fileinfo/"
 }
