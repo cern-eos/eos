@@ -5,6 +5,7 @@
 #endif
 #include "namespace/utils/Buffer.hh"
 #include "gtest/gtest.h"
+#include <new>
 
 // Same sequence as QuarkFileMD::getChecksum() for a file with no checksum
 TEST(Buffer, PutEmptyData)
@@ -39,4 +40,28 @@ TEST(Buffer, GrabEmptyData)
   EXPECT_EQ(0, memcmp(out, "abcd", 4));
   EXPECT_EQ(4, buff.grabData(4, out, 0));
   EXPECT_THROW(buff.grabData(2, out, 3), eos::MDException);
+}
+
+// A copy owns its bytes, also when the source only points to external data
+TEST(Buffer, CopyConstructor)
+{
+  eos::Buffer orig;
+  orig.putData("abcd", 4);
+  // Fill the storage first so that uninitialized members are not zero
+  alignas(eos::Buffer) unsigned char storage[sizeof(eos::Buffer)];
+  memset(storage, 0xff, sizeof(storage));
+  eos::Buffer* copy = new (storage) eos::Buffer(orig);
+  ASSERT_EQ(4u, copy->getSize());
+  EXPECT_EQ(0, memcmp(copy->getDataPtr(), "abcd", 4));
+  copy->putData("e", 1);
+  EXPECT_EQ(5u, copy->getSize());
+  EXPECT_EQ(4u, orig.getSize());
+  copy->~Buffer();
+  char ext[] = "xyz";
+  eos::Buffer view;
+  view.setDataPtr(ext, 3);
+  eos::Buffer vcopy(view);
+  ASSERT_EQ(3u, vcopy.getSize());
+  EXPECT_NE(ext, vcopy.getDataPtr());
+  EXPECT_EQ(0, memcmp(vcopy.getDataPtr(), "xyz", 3));
 }
