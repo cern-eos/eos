@@ -53,7 +53,12 @@ public:
   //------------------------------------------------------------------------
   //! Copy constructor
   //------------------------------------------------------------------------
-  Buffer(const Buffer& other) : std::vector<char>(other) {}
+  Buffer(const Buffer& other)
+      : data(0)
+      , len(0)
+  {
+    putData(other.getDataPtr(), other.getSize());
+  }
 
   //------------------------------------------------------------------------
   //! Assignment operator
