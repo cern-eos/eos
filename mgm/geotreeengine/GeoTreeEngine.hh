@@ -222,9 +222,11 @@ unsigned int GetMaxPlacementAttempts();
 /*----------------------------------------------------------------------------*/
 class GeoTreeEngine : public eos::common::LogId
 {
-//**********************************************************
-// BEGIN INTERNAL DATA STRUCTURES
-//**********************************************************
+  friend class GeoTreeEngineTest;
+
+  //**********************************************************
+  // BEGIN INTERNAL DATA STRUCTURES
+  //**********************************************************
   struct Penalties {
     char
     dlScorePenalty, ulScorePenalty;
@@ -392,9 +394,8 @@ class GeoTreeEngine : public eos::common::LogId
         return false;
       }
 
-      // copy the penalties
-      std::copy(penalties->begin(), penalties->end(),
-                target->penalties->begin());
+      // copy the penalties, the target may have a different node count
+      *(target->penalties) = *penalties;
       // update the information in the FastTrees to point to the copy
       target->rOAccessTree->pFs2Idx
         = target->rWAccessTree->pFs2Idx
@@ -552,9 +553,8 @@ class GeoTreeEngine : public eos::common::LogId
         return false;
       }
 
-      // copy the penalties
-      std::copy(penalties->begin(), penalties->end(),
-                target->penalties->begin());
+      // copy the penalties, the target may have a different node count
+      *(target->penalties) = *penalties;
       // update the information in the FastTrees to point to the copy
       target->proxyAccessTree->pFs2Idx
         = NULL;
