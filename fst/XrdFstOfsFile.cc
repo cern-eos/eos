@@ -1936,9 +1936,7 @@ XrdFstOfsFile::_close()
     if (eos::common::LayoutId::IsRain(mLid) && !mLayout->IsEntryServer()) {
       // Non-entry RAIN stripes do not report any statistics
     } else {
-      gOFS.ReportQueueMutex.Lock();
-      gOFS.ReportQueue.push(report);
-      gOFS.ReportQueueMutex.UnLock();
+      gOFS.ReportQueue.Push(report.c_str());
     }
   }
 

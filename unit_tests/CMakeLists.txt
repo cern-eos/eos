@@ -218,6 +218,7 @@ set(FST_UT_SRCS
   fst/HealthTest.cc
   fst/TrafficShapingTests.cc
   fst/UtilsTest.cc
+  fst/ReportQueueTests.cc
   fst/XrdFstOfsFileInternalTest.cc
   fst/ScanDirTests.cc
   ${CMAKE_SOURCE_DIR}/fst/ScanDir.cc # To pass on the NOOFS flag explicitly
@@ -304,6 +305,7 @@ add_executable(eos-unit-tests-with-qdb
   with_qdb/Main.cc
   with_qdb/configuration.cc
   with_qdb/FsViewStaleQueuePathTests.cc
+  with_qdb/MessagingRealmTests.cc
   with_qdb/TestUtils.cc)
 
 # The FsView tests instantiate an XrdMgmOfs, which needs the same objects

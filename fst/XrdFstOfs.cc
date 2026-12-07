@@ -431,6 +431,7 @@ XrdFstOfs::XrdFstOfs() :
   }
 
   UpdateTpcKeyValidity();
+  UpdateReportQueueMaxSize();
 }
 
 //------------------------------------------------------------------------------
@@ -1947,10 +1948,7 @@ XrdFstOfs::MakeDeletionReport(eos::common::FileSystem::fsid_t fsid,
            , deletion_stat.st_size);
 
   if (viamq) {
-    XrdOucString reportString = report;
-    gOFS.ReportQueueMutex.Lock();
-    gOFS.ReportQueue.push(reportString);
-    gOFS.ReportQueueMutex.UnLock();
+    gOFS.ReportQueue.Push(report);
   }
 
   return report;
@@ -2007,6 +2005,30 @@ XrdFstOfs::UpdateTpcKeyValidity()
   if (mTpcKeyMaxValidity.count() < mTpcKeyMinValidity.count()) {
     mTpcKeyMaxValidity = mTpcKeyMinValidity;
   }
+}
+
+//----------------------------------------------------------------------------
+// Set the size of the report queue from the environment
+//----------------------------------------------------------------------------
+void
+XrdFstOfs::UpdateReportQueueMaxSize()
+{
+  const char* ptr = getenv("EOS_FST_REPORT_QUEUE_MAX_SIZE");
+
+  if (ptr && strlen(ptr)) {
+    std::string_view str(ptr);
+    uint64_t max_size = 0ull;
+
+    if (eos::common::StringToNumeric(str, max_size) && max_size) {
+      ReportQueue.SetMaxSize(max_size);
+    } else {
+      fprintf(stderr, "=====> Ignore invalid EOS_FST_REPORT_QUEUE_MAX_SIZE=\"%s\"\n",
+              ptr);
+    }
+  }
+
+  fprintf(stderr, "=====> Report queue max size is %zu messages\n",
+          ReportQueue.GetMaxSize());
 }
 
 //------------------------------------------------------------------------------

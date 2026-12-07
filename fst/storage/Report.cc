@@ -21,55 +21,65 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.*
  ************************************************************************/
 
-#include "fst/storage/Storage.hh"
-#include "fst/XrdFstOfs.hh"
 #include "fst/Config.hh"
+#include "fst/XrdFstOfs.hh"
+#include "fst/storage/Storage.hh"
+#include <chrono>
+#include <thread>
 
 EOSFSTNAMESPACE_BEGIN
 
-/*----------------------------------------------------------------------------*/
+//------------------------------------------------------------------------------
+// Send the queued reports. A report is removed from the queue only once a
+// subscriber received it, so reports are kept, up to the queue size, while
+// nobody listens (e.g. IO collection disabled or MGM restarting) and are all
+// sent once a subscriber is back.
+//------------------------------------------------------------------------------
 void
 Storage::Report()
 {
-  // this thread send's report messages from the report queue
-  bool failure;
+  using namespace std::chrono;
+  static constexpr auto kDiscardWarnInterval = seconds(60);
   XrdOucString monitorReceiver = gConfig.FstDefaultReceiverQueue;
   monitorReceiver.replace("*/mgm", "*/report");
+  auto last_discard_warn = steady_clock::time_point();
 
-  while (1) {
-    failure = false;
-    gOFS.ReportQueueMutex.Lock();
+  while (true) {
+    const auto now = steady_clock::now();
 
-    while (gOFS.ReportQueue.size() > 0) {
-      gOFS.ReportQueueMutex.UnLock();
-      gOFS.ReportQueueMutex.Lock();
-      // send all reports away and dump them into the log
-      XrdOucString report = gOFS.ReportQueue.front();
-      gOFS.ReportQueueMutex.UnLock();
-      // this type of messages can have no receiver
-      mq::MessagingRealm::Response response =
-        gOFS.mMessagingRealm->sendMessage("report", report.c_str(),
-                                          monitorReceiver.c_str(), true);
-
-      if (!response.ok()) {
-        // display communication error
-        eos_err("%s", "msg=\"cannot send report broadcast\"");
-        failure = true;
-        gOFS.ReportQueueMutex.Lock();
-        break;
+    if (now - last_discard_warn >= kDiscardWarnInterval) {
+      if (const uint64_t ndiscarded = gOFS.ReportQueue.TakeNumDiscarded()) {
+        eos_warning("msg=\"report queue full, discarded oldest reports\" "
+                    "count=%llu max_size=%zu",
+                    (unsigned long long)ndiscarded, gOFS.ReportQueue.GetMaxSize());
+        last_discard_warn = now;
       }
-
-      gOFS.ReportQueueMutex.Lock();
-      gOFS.ReportQueue.pop();
     }
 
-    gOFS.ReportQueueMutex.UnLock();
+    auto entry = gOFS.ReportQueue.Front();
 
-    if (failure) {
-      std::this_thread::sleep_for(std::chrono::seconds(10));
-    } else {
-      std::this_thread::sleep_for(std::chrono::seconds(1));
+    if (!entry) {
+      std::this_thread::sleep_for(seconds(1));
+      continue;
     }
+
+    // this type of messages can have no receiver
+    mq::MessagingRealm::Response response = gOFS.mMessagingRealm->sendMessage(
+        "report", entry->mReport, monitorReceiver.c_str(), true);
+
+    if (!response.ok()) {
+      eos_err("%s", "msg=\"cannot send report broadcast\"");
+      std::this_thread::sleep_for(seconds(10));
+      continue;
+    }
+
+    if (response.no_receiver) {
+      // Keep the report until a subscriber shows up
+      std::this_thread::sleep_for(seconds(1));
+      continue;
+    }
+
+    gOFS.ReportQueue.Pop(entry->mSeq);
   }
 }
 
