@@ -32,6 +32,7 @@
 #include "fst/compress/CompressPool.hh"
 #include "fst/storage/TrafficShaping.hh"
 #include "fst/utils/OpenFileTracker.hh"
+#include "fst/utils/ReportQueue.hh"
 #include "fst/utils/TpcInfo.hh"
 #include "mq/MessagingRealm.hh"
 #include "namespace/ns_quarkdb/QdbContactDetails.hh"
@@ -452,8 +453,7 @@ public:
 
   //! Queue where file transaction reports get stored and picked up by a
   //! thread running in the Storage class.
-  XrdSysMutex ReportQueueMutex;
-  std::queue<XrdOucString> ReportQueue;
+  eos::fst::ReportQueue ReportQueue;
   //! Queue where log error are stored and picked up by a thread running in Storage
   std::mutex WrittenFilesQueueMutex;
   std::queue<eos::common::FmdHelper> WrittenFilesQueue;
@@ -567,6 +567,11 @@ public:
   //! minutes by can be overwritten by the environment variables.
   //----------------------------------------------------------------------------
   void UpdateTpcKeyValidity();
+
+  //----------------------------------------------------------------------------
+  //! Set the size of the report queue from EOS_FST_REPORT_QUEUE_MAX_SIZE
+  //----------------------------------------------------------------------------
+  void UpdateReportQueueMaxSize();
 
   //----------------------------------------------------------------------------
   //! Create directory hierarchy

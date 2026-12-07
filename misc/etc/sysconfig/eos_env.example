@@ -223,6 +223,12 @@ EOS_AUDIT_ROTATION=3600
 # Modify the TPC key validity which by default is 120 seconds
 # EOS_FST_TPC_KEY_VALIDITY_SEC=120
 
+# Maximum number of file transaction reports (one per close or deletion,
+# ~1.5 KB each) kept while no subscriber listens, e.g. while IO collection is
+# disabled or the MGM restarts. They are sent once a subscriber is back. When
+# the queue is full the oldest report is discarded. Default 10000.
+# EOS_FST_REPORT_QUEUE_MAX_SIZE=10000
+
 # Control the asynchronous callback on close, if undefined or 0 then disabled,
 # else if 1 then enabled. This option is applied only for write operations.
 # EOS_FST_ASYNC_CLOSE=0

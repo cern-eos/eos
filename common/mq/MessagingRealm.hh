@@ -52,6 +52,8 @@ public:
   struct Response {
     int status;
     std::string response;
+    //! True if the message was published but no subscriber received it
+    bool no_receiver = false;
 
     bool ok() const
     {
@@ -81,6 +83,9 @@ public:
 
   //----------------------------------------------------------------------------
   //! Send message to the given receiver queue
+  //!
+  //! @param is_monitor if true, the message may have no receiver: a publish
+  //!        that reaches no subscriber is not reported as a failure
   //----------------------------------------------------------------------------
   Response sendMessage(const std::string& descr, const std::string& payload,
                        const std::string& receiver, bool is_monitor = false);

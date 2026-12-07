@@ -82,7 +82,9 @@ MessagingRealm::sendMessage(const std::string& descr,
   }
 
   if (reply->type == REDIS_REPLY_INTEGER) {
-    resp.status = (reply->integer == 0 ? 1 : 0);
+    resp.no_receiver = (reply->integer == 0);
+    // Monitoring messages may have no receiver: this is not an error
+    resp.status = ((resp.no_receiver && !is_monitor) ? 1 : 0);
   } else {
     resp.status = 1;
   }
