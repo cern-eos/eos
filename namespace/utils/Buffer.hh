@@ -76,7 +76,7 @@ public:
   char* getDataPtr()
   {
     if (!data) {
-      return &operator[](0);
+      return std::vector<char>::data();
     } else {
       return data;
     }
@@ -88,7 +88,7 @@ public:
   const char* getDataPtr() const
   {
     if (!data) {
-      return &operator[](0);
+      return std::vector<char>::data();
     } else {
       return data;
     }
@@ -147,9 +147,13 @@ public:
   void putData(const void* ptr, size_t dataSize)
   {
     if (!data) {
+      if (dataSize == 0) {
+        return;
+      }
+
       size_t currSize = size();
       resize(currSize + dataSize);
-      memcpy(&operator[](currSize), ptr, dataSize);
+      memcpy(std::vector<char>::data() + currSize, ptr, dataSize);
     } else {
       MDException e(EINVAL);
       e.getMessage() << "Read only structure";
@@ -168,8 +172,12 @@ public:
       throw e;
     }
 
+    if (dataSize == 0) {
+      return offset;
+    }
+
     if (!data) {
-      memcpy(ptr, &operator[](offset), dataSize);
+      memcpy(ptr, std::vector<char>::data() + offset, dataSize);
     } else  {
       memcpy(ptr, data + offset, dataSize);
     }
