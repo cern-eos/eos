@@ -588,12 +588,20 @@ SymKey::ZDeBase64(std::string& in, std::string& out)
     desthex.assign(valout, 8);
     // now decompress the b64 buffer
     unsigned long destLen = strtoul(desthex.c_str(), 0, 16);
+
+    // An empty input encodes to length 0 followed by an empty zlib stream
+    if (destLen == 0) {
+      free(valout);
+      out.clear();
+      return true;
+    }
+
     std::vector<char> destbuffer;
     destbuffer.reserve(destLen);
     destbuffer.resize(destLen);
     uLongf dstLen = destbuffer.size();
 
-    if (uncompress((Bytef*) & (destbuffer[0]), &dstLen, (const Bytef*)valout + 8,
+    if (uncompress((Bytef*)destbuffer.data(), &dstLen, (const Bytef*)valout + 8,
                    valout_len - 8)) {
       free(valout);
       return false;
@@ -601,7 +609,7 @@ SymKey::ZDeBase64(std::string& in, std::string& out)
       free(valout);
 
       if (dstLen == destLen) {
-        out.assign(&(destbuffer[0]), dstLen);
+        out.assign(destbuffer.data(), dstLen);
         return true;
       } else {
         return false;

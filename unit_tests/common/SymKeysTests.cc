@@ -97,6 +97,26 @@ TEST(SymKeys, Base64Test)
 }
 
 //------------------------------------------------------------------------------
+// ZBase64 encoding and decoding round trip, including the empty string
+//------------------------------------------------------------------------------
+TEST(SymKeys, ZBase64RoundTrip)
+{
+  for (std::string in : {std::string(""), std::string("a"), std::string(4096, 'x')}) {
+    std::string encoded, decoded;
+    ASSERT_TRUE(eos::common::SymKey::ZBase64(in, encoded));
+    ASSERT_EQ(0u, encoded.find("zbase64:"));
+    ASSERT_TRUE(eos::common::SymKey::ZDeBase64(encoded, decoded));
+    ASSERT_EQ(in, decoded);
+  }
+
+  // Value published by an FST with no SMART attributes
+  std::string empty_z64 = "zbase64:MDAwMDAwMDB4nAMAAAAAAQ==";
+  std::string out = "garbage";
+  ASSERT_TRUE(eos::common::SymKey::ZDeBase64(empty_z64, out));
+  ASSERT_TRUE(out.empty());
+}
+
+//------------------------------------------------------------------------------
 // Base64 encoding of raw bytes (used for RFC 9530 Repr-Digest values)
 //------------------------------------------------------------------------------
 TEST(SymKeys, Base64EncodeBytes)
