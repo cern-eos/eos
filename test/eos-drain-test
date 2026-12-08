@@ -150,6 +150,83 @@ file_fsids() {
   eos fileinfo $1 -m | tr ' ' '\n' | grep "^fsid=" | cut -d= -f2 | sort
 }
 
+# A pending deletion on a removed filesystem must not block GeoTree placement.
+test_drain_unregistered_pending_deletion() (
+  file="${EOS_DRAIN_DIR}/replica/stale_unlinked.dat"
+  retired_fsid=123456
+  source_fsid=
+  tagged=0
+  scheduler_changed=0
+  scheduler_status=$(eos space status default) || exit 1
+  scheduler_type=$(awk '$1 == "scheduler.type" {print $3}' <<< "$scheduler_status")
+  download_file=$(mktemp) || exit 1
+
+  trap '
+    rc=$?
+    if [[ -n "$source_fsid" ]]; then
+      eos fs config "$source_fsid" configstatus=rw || rc=1
+    fi
+    if [[ $tagged -eq 1 ]]; then
+      eos file tag "$file" "-$retired_fsid" || rc=1
+    fi
+    if [[ $scheduler_changed -eq 1 ]]; then
+      eos space config default "space.scheduler.type=${scheduler_type:-geotree}" || rc=1
+      if [[ -z "$scheduler_type" ]]; then
+        eos space config rm default space.scheduler.type || rc=1
+      fi
+    fi
+    rm -f "$download_file"
+    exit "$rc"
+  ' EXIT
+
+  if eos fs status "$retired_fsid" >/dev/null 2>&1; then
+    echo "error: test filesystem ID ${retired_fsid} is already registered"
+    exit 1
+  fi
+
+  eos space config default space.scheduler.type=geotree || exit 1
+  scheduler_changed=1
+  upload "$TEST_FN1" "$file" || exit 1
+  mapfile -t before < <(file_fsids "$file")
+  if [[ ${#before[@]} -ne 2 ]]; then
+    echo "error: expected two replicas before draining ${file}"
+    exit 1
+  fi
+
+  eos file tag "$file" "+$retired_fsid" || exit 1
+  tagged=1
+  eos file tag "$file" "~$retired_fsid" || exit 1
+  eos fileinfo "$file" -m | tr ' ' '\n' | grep -Fx "fsdel=${retired_fsid}" || exit 1
+
+  source_fsid=${before[0]}
+  start_drain "$source_fsid" || exit 1
+  for i in {1..180}; do
+    fs_status=$(eos fs status "$source_fsid") || exit 1
+    drain_state=$(awk '$1 == "local.drain" {print $3}' <<< "$fs_status")
+    case "$drain_state" in
+      drained|failed|expired) break ;;
+    esac
+    sleep 2
+  done
+
+  if [[ "$drain_state" != drained ]]; then
+    echo "error: drain with a pending deletion on unregistered filesystem ${retired_fsid} ended in ${drain_state}"
+    exit 1
+  fi
+
+  mapfile -t after < <(file_fsids "$file")
+  if [[ ${#after[@]} -ne 2 || " ${after[*]} " == *" ${source_fsid} "* ||
+        " ${after[*]} " != *" ${before[1]} "* ]]; then
+    echo "error: wrong locations for ${file} after drain: ${after[*]}"
+    exit 1
+  fi
+
+  eos fileinfo "$file" -m | tr ' ' '\n' | grep -Fx "fsdel=${retired_fsid}" || exit 1
+  eos file check "$file" '%size%checksum%nrep' || exit 1
+  xrdcp -f --nopbar "root://${EOS_MGM_HOSTNAME}/${file}" "$download_file" || exit 1
+  cmp "$TEST_FN1" "$download_file"
+)
+
 # Drain a file system holding a stripe of a RAIN file written with stripe
 # checksums enabled and one written without. The former can be drained by
 # copying the stripe as is, the latter falls back to the reconstruction.
@@ -370,6 +447,11 @@ fi
 
 # Wait for the slow writer to finish before clean-up
 wait ${xrdcpslowwriter_pid}
+
+if ! test_drain_unregistered_pending_deletion; then
+  cleanup
+  exit 1
+fi
 
 if ! test_drain_purge_recycle; then
   cleanup

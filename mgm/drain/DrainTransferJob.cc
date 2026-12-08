@@ -789,12 +789,14 @@ DrainTransferJob::SelectDstFs(const FileDrainInfo& fdrain)
     }
   }
 
-  // An unlinked location still holds the physical replica until the file system
-  // confirms the deletion. Landing there means the pending deletion removes the
-  // file underneath the running transfer, so treat it like an existing replica.
+  // A pending deletion can remove a new copy on the same filesystem. Exclude
+  // that FSID without asking GeoTree to resolve it as a live replica, since the
+  // filesystem may already have been removed.
+  auto exclude_dsts = mExcludeDsts;
+
   for (auto elem : fdrain.mProto.unlink_locations()) {
     if (elem != EOS_TAPE_FSID) {
-      existing_repl.push_back(elem);
+      exclude_dsts.push_back(elem);
     }
   }
 
@@ -809,7 +811,7 @@ DrainTransferJob::SelectDstFs(const FileDrainInfo& fdrain)
   // configured - the drain job itself no longer names an engine
   eos::common::FileSystem::fsid_t target =
       Scheduler::PlaceDrainReplica(source_snapshot.mSpace, group, fdrain.mProto.id(),
-                                   fdrain.mProto.size(), existing_repl, mExcludeDsts);
+                                   fdrain.mProto.size(), existing_repl, exclude_dsts);
 
   if (target == 0) {
     ReportError(SSTR("msg=\"no eligible drain destination could be found\" fxid="
