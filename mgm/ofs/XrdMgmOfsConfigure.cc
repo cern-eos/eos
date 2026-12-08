@@ -84,6 +84,7 @@
 #include <XrdOuc/XrdOucStream.hh>
 #include <XrdOuc/XrdOucTrace.hh>
 #include <XrdSys/XrdSysPlugin.hh>
+#include <XrdVersion.hh>
 #include <cstring>
 #include <fcntl.h>
 #include <filesystem>
@@ -1399,29 +1400,10 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
 
   // Load the authorization plugin if requested
   if (!mAuthLib.empty() && mAuthorize) {
-    XrdSysPlugin* myLib;
-    XrdAccAuthorize * (*ep)(XrdSysLogger*, const char*, const char*);
-    // Authorization comes from the library or we use the default
+    mExtAuthz = LoadAuthzPlugin(Eroute, mAuthLib, ConfigFN);
 
-    if (!(myLib = new XrdSysPlugin(&Eroute, mAuthLib.c_str()))) {
-      Eroute.Emsg("Config", "Failed to load authorization library!");
+    if (mExtAuthz == nullptr) {
       NoGo = 1;
-    } else {
-      ep = (XrdAccAuthorize * (*)(XrdSysLogger*, const char*, const char*))
-           (myLib->getPlugin("XrdAccAuthorizeObject"));
-
-      if (!ep) {
-        Eroute.Emsg("Config", "Failed to get authorization library plugin!");
-        NoGo = 1;
-      } else {
-        mExtAuthz = ep(Eroute.logger(), ConfigFN, 0);
-
-        if (mExtAuthz == nullptr) {
-          Eroute.Emsg("Config", "Failed to get external authorization "
-                      "plugin object!");
-          NoGo = 1;
-        }
-      }
     }
   }
 
@@ -2325,6 +2307,39 @@ XrdMgmOfs::Configure(XrdSysError& Eroute)
 
   return NoGo;
 }
+
+//------------------------------------------------------------------------------
+// Load the external authorization plugin and create its object
+//------------------------------------------------------------------------------
+XrdAccAuthorize*
+XrdMgmOfs::LoadAuthzPlugin(XrdSysError& eroute, const std::string& lib_path,
+                           const char* config_fn)
+{
+  using AuthzObject_t = XrdAccAuthorize* (*)(XrdSysLogger*, const char*, const char*);
+  // Passing our version makes XRootD apply its plugin version rules, the same
+  // as for an ofs.authlib plugin
+  static XrdVERSIONINFODEF(compiledVer, MgmOfs, XrdVNUMBER, XrdVERSION);
+  XrdSysPlugin authz_plugin(&eroute, lib_path.c_str(), "authlib", &compiledVer);
+  auto ep = (AuthzObject_t)(authz_plugin.getPlugin("XrdAccAuthorizeObject"));
+  // Never unload the library, its code may still run after a failed init
+  authz_plugin.Persist();
+
+  if (!ep) {
+    eroute.Emsg("Config", "Failed to get authorization library plugin!");
+    return nullptr;
+  }
+
+  XrdAccAuthorize* authz = ep(eroute.logger(), config_fn, 0);
+
+  if (authz == nullptr) {
+    eroute.Emsg("Config", "Failed to get external authorization "
+                          "plugin object!");
+    return nullptr;
+  }
+
+  return authz;
+}
+
 /*----------------------------------------------------------------------------*/
 void
 XrdMgmOfs::InitStats()

@@ -1510,6 +1510,19 @@ public:
   virtual int Configure(XrdSysError&);
 
   //----------------------------------------------------------------------------
+  //! Load the external authorization plugin and create its object
+  //!
+  //! @param eroute error routing object
+  //! @param lib_path path to the shared library given by mgmofs.authlib
+  //! @param config_fn configuration file passed to the plugin
+  //!
+  //! @return authorization object, or nullptr if loading failed
+  //----------------------------------------------------------------------------
+  static XrdAccAuthorize* LoadAuthzPlugin(XrdSysError& eroute,
+                                          const std::string& lib_path,
+                                          const char* config_fn);
+
+  //----------------------------------------------------------------------------
   //! Apply monitoring endpoint configuration.
   //----------------------------------------------------------------------------
   bool ApplyMonitoringConfig(std::string* err = nullptr);
