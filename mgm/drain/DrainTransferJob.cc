@@ -74,11 +74,28 @@ EOSMGMNAMESPACE_BEGIN
 //------------------------------------------------------------------------------
 // Save error message and set the status accordingly
 //------------------------------------------------------------------------------
-void DrainTransferJob::ReportError(const std::string& error)
+void
+DrainTransferJob::ReportError(const std::string& error, DrainFailure reason)
+{
+  eos_err("%s", error.c_str());
+  // Exhausting sources after a TPC failure is a symptom. Keep the TPC error
+  // and its log ID so the operator can find the failed copy.
+  if (reason != DrainFailure::NoSource || mFailureLogId.empty()) {
+    mErrorString = error;
+    mFailureReason = reason;
+    mFailureLogId.clear();
+  }
+  mStatus = Status::Failed;
+}
+
+void
+DrainTransferJob::RecordTransferFailure(const std::string& error, DrainFailure reason,
+                                        const std::string& log_id)
 {
   eos_err("%s", error.c_str());
   mErrorString = error;
-  mStatus = Status::Failed;
+  mFailureReason = reason;
+  mFailureLogId = log_id;
 }
 
 //------------------------------------------------------------------------------
@@ -92,7 +109,8 @@ DrainTransferJob::DoIt() noexcept
 
   if (mProgressHandler.ShouldCancel(0)) {
     ReportError(SSTR("msg=\"job cancelled before starting\" fxid="
-                     << eos::common::FileId::Fid2Hex(mFileId)));
+                     << eos::common::FileId::Fid2Hex(mFileId)),
+                DrainFailure::Cancelled);
     return;
   }
 
@@ -109,7 +127,8 @@ DrainTransferJob::DoIt() noexcept
     if (e.getErrno() != ENOENT) {
       ReportError(SSTR("msg=\"failed to get file metadata\" fxid="
                        << eos::common::FileId::Fid2Hex(mFileId)
-                       << " errc=" << e.getErrno()));
+                       << " errc=" << e.getErrno()),
+                  DrainFailure::Metadata);
       return;
     }
 
@@ -138,7 +157,8 @@ DrainTransferJob::DoIt() noexcept
       ReportError(SSTR("msg=\"failed to check parent container\" fxid="
                        << eos::common::FileId::Fid2Hex(mFileId) << " cxid="
                        << eos::common::FileId::Fid2Hex(fdrain.mProto.cont_id())
-                       << " errc=" << cont_retc));
+                       << " errc=" << cont_retc),
+                  DrainFailure::Metadata);
       return;
     }
   }
@@ -166,7 +186,7 @@ void
 DrainTransferJob::DoRecovery() noexcept
 {
   if (mProgressHandler.ShouldCancel(0)) {
-    ReportError("msg=\"drain recovery cancelled\"");
+    ReportError("msg=\"drain recovery cancelled\"", DrainFailure::Cancelled);
     return;
   }
 
@@ -178,13 +198,15 @@ DrainTransferJob::DoRecovery() noexcept
     }
   } catch (const std::exception& e) {
     ReportError(SSTR("msg=\"drain recovery failed\" fxid="
-                     << eos::common::FileId::Fid2Hex(mFileId) << " error=" << e.what()));
+                     << eos::common::FileId::Fid2Hex(mFileId) << " error=" << e.what()),
+                DrainFailure::Metadata);
     return;
   }
 
   if (mStatus != Status::Failed) {
     ReportError(SSTR("msg=\"drain recovery could not verify replacement replicas\" fxid="
-                     << eos::common::FileId::Fid2Hex(mFileId)));
+                     << eos::common::FileId::Fid2Hex(mFileId)),
+                DrainFailure::Unverified);
   }
 }
 
@@ -228,7 +250,8 @@ DrainTransferJob::DoTransfer(const FileDrainInfo& fdrain)
     if ((mFsIdTarget == 0ul) && !SelectDstFs(fdrain)) {
       if (mStatus != Status::Failed) {
         ReportError(SSTR("msg=\"failed to select destination file system\" fxid="
-                         << eos::common::FileId::Fid2Hex(mFileId)));
+                         << eos::common::FileId::Fid2Hex(mFileId)),
+                    DrainFailure::NoDestination);
       }
 
       return;
@@ -246,11 +269,10 @@ DrainTransferJob::DoTransfer(const FileDrainInfo& fdrain)
     XrdCl::URL url_src = BuildTpcSrc(fdrain, log_id);
     XrdCl::URL url_dst = BuildTpcDst(fdrain, log_id);
 
-    // When no more sources are available the url_src/dst is empty and
-    // mStatus is properly set already during the build step
     if (!url_src.IsValid() || !url_dst.IsValid()) {
-      eos_static_err("msg=\"url invalid\" src=\"%s\" dst=\"%s\"",
-                     url_src.GetURL().c_str(), url_dst.GetURL().c_str());
+      if (mStatus != Status::Failed) {
+        ReportError("msg=\"invalid drain transfer URL\"", DrainFailure::Prepare);
+      }
       return;
     }
 
@@ -290,20 +312,16 @@ DrainTransferJob::DoTransfer(const FileDrainInfo& fdrain)
       XrdCl::XRootDStatus tpc_st = cpy.Run(&mProgressHandler);
 
       if (!tpc_st.IsOK()) {
-        eos_err("%s", SSTR("src=" << url_src.GetLocation().c_str() <<
-                           " dst=" << url_dst.GetLocation().c_str() <<
-                           " logid=" << log_id <<
-                           " tpc_err=" << tpc_st.ToStr()).c_str());
-
-        // If cancellation requested no point in trying other replicas
-        if (mProgressHandler.ShouldCancel(0)) {
-          break;
-        }
-
-        // If file is being written then remove it from the drain tracker so
-        // that it's retried one more time at the end
-        if (tpc_st.errNo == EINPROGRESS) {
-          eos_info("msg=\"skip file open in progress\" logid=%s", log_id.c_str());
+        const bool cancelled = mProgressHandler.ShouldCancel(0);
+        const bool open = tpc_st.errNo == EINPROGRESS;
+        const auto reason =
+            cancelled ? DrainFailure::Cancelled
+                      : (open ? DrainFailure::FileOpen : DrainFailure::Transfer);
+        RecordTransferFailure(SSTR("src=" << url_src.GetLocation().c_str() << " dst="
+                                          << url_dst.GetLocation().c_str() << " logid="
+                                          << log_id << " tpc_err=" << tpc_st.ToStr()),
+                              reason, log_id);
+        if (cancelled || open) {
           break;
         }
       } else {
@@ -322,11 +340,15 @@ DrainTransferJob::DoTransfer(const FileDrainInfo& fdrain)
         return;
       }
     } else {
-      eos_err("%s", SSTR("msg=\"prepare failed\" logid="
-                         << log_id.c_str()).c_str());
+      RecordTransferFailure(SSTR("msg=\"prepare failed\" logid=" << log_id << " error="
+                                                                 << prepare_st.ToStr()),
+                            DrainFailure::Prepare, log_id);
     }
   }
 
+  if (mProgressHandler.ShouldCancel(0)) {
+    mFailureReason = DrainFailure::Cancelled;
+  }
   mStatus = Status::Failed;
   return;
 }
@@ -504,7 +526,8 @@ DrainTransferJob::BuildTpcSrc(const FileDrainInfo& fdrain,
       FileSystem* fs = FsView::gFsView.mIdView.lookupByID(mFsIdSource);
 
       if (!fs) {
-        ReportError(SSTR("msg=\"fsid=" << mFsIdSource << " no longer in the list"));
+        ReportError(SSTR("msg=\"fsid=" << mFsIdSource << " no longer in the list"),
+                    DrainFailure::NoSource);
         return url_src;
       }
 
@@ -512,8 +535,9 @@ DrainTransferJob::BuildTpcSrc(const FileDrainInfo& fdrain,
     }
 
     if (!found) {
-      ReportError(SSTR("msg=\"no more replicas available\" " << "fxid="
-                       << eos::common::FileId::Fid2Hex(fdrain.mProto.id())));
+      ReportError(SSTR("msg=\"no more replicas available\" "
+                       << "fxid=" << eos::common::FileId::Fid2Hex(fdrain.mProto.id())),
+                  DrainFailure::NoSource);
       return url_src;
     }
   } else {
@@ -533,9 +557,9 @@ DrainTransferJob::BuildTpcSrc(const FileDrainInfo& fdrain,
       // The logical file checksum does not apply to a stripe
       target_lid = LayoutId::SetChecksum(target_lid, LayoutId::kNone);
     } else if (mRainAttempt) {
-      ReportError(SSTR("msg=\"fxid=" << eos::common::FileId::Fid2Hex(
-                         fdrain.mProto.id())
-                       << " rain reconstruct already failed\""));
+      ReportError(SSTR("msg=\"fxid=" << eos::common::FileId::Fid2Hex(fdrain.mProto.id())
+                                     << " rain reconstruct already failed\""),
+                  DrainFailure::NoSource);
       return url_src;
     } else {
       mRainAttempt = true;
@@ -843,7 +867,8 @@ DrainTransferJob::SelectDstFs(const FileDrainInfo& fdrain)
   if (target == 0) {
     ReportError(SSTR("msg=\"no eligible drain destination could be found\" fxid="
                      << eos::common::FileId::Fid2Hex(mFileId) << " group=\""
-                     << source_snapshot.mGroup << "\" errc=" << ENOSPC));
+                     << source_snapshot.mGroup << "\" errc=" << ENOSPC),
+                DrainFailure::NoDestination);
     return false;
   }
 

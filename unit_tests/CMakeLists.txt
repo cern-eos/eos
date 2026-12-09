@@ -90,6 +90,7 @@ set(MGM_UT_SRCS
   mgm/TokenCmdTests.cc
   mgm/ProcInterfaceTests.cc
   mgm/IdTrackerTests.cc
+  mgm/DrainFailuresTests.cc
   mgm/FsckEntryTests.cc
   mgm/GrpcStreamReplyTests.cc
   mgm/FusexCastBatchTests.cc

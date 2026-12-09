@@ -1173,6 +1173,18 @@ draining location once two verified replicas are still registered for the same
 file contents. A failed copy leaves the draining location
 registered. The default is off.
 
+The monitoring output of ``eos fs ls -m`` includes
+``local.drain.phase`` while a drain is waiting, transferring or recovering.
+A terminal drain reports ``local.drain.remaining`` (active namespace
+entries), ``local.drain.attempts`` (ordinary drain passes),
+``local.drain.recovered`` and ``local.drain.failure_reasons``. The last field
+contains a comma-separated list such as ``no_destination:20,transfer:2``,
+counted across passes. A job that succeeds on retry can therefore contribute
+to a cause counter even when the final result is ``drained``. The summary
+remains in the MGM filesystem view until a new request or MGM restart.
+The MGM log records the final summary and a sample FID and available transfer
+log ID for each cause.
+
 Example Drain Process
 """""""""""""""""""""
 

@@ -21,13 +21,14 @@
  ************************************************************************/
 
 #pragma once
+#include "common/Logging.hh"
 #include "mgm/Namespace.hh"
+#include "mgm/drain/DrainFailures.hh"
 #include "mgm/filesystem/FileSystem.hh"
 #include "namespace/interface/IFsView.hh"
-#include "common/Logging.hh"
-#include <thread>
 #include <future>
 #include <list>
+#include <thread>
 
 //! Forward declarations
 namespace eos
@@ -147,7 +148,7 @@ public:
   //!
   //! @param fid file identifier for which the job has run
   //----------------------------------------------------------------------------
-  void UpdateFinishedJob(const eos::IFileMD::id_t fid);
+  void UpdateFinishedJob(const eos::IFileMD::id_t fid, bool repair);
 
 private:
   //----------------------------------------------------------------------------
@@ -203,7 +204,10 @@ private:
   //----------------------------------------------------------------------------
   //! Mark file system drain as failed
   //----------------------------------------------------------------------------
-  void FailedDrain();
+  void FailedDrain(uint64_t remaining);
+
+  void AddOutcome(eos::common::FileSystemUpdateBatch& batch, uint64_t remaining,
+                  const char* result) const;
 
   //---------------------------------------------------------------------------
   //! Mark file system drain as successful
@@ -257,6 +261,9 @@ private:
   std::atomic<bool> mPurgeRecycle{false};
   bool mRepairReplicas{false};
   bool mRepairPass{false};
+  uint64_t mDrainPasses{0};
+  uint64_t mRecovered{0};
+  DrainFailures mFailures;
   std::chrono::time_point<std::chrono::steady_clock> mDrainStart;
   std::chrono::time_point<std::chrono::steady_clock> mDrainEnd;
   //! Collection of failed drain jobs

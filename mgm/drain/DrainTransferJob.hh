@@ -27,6 +27,7 @@
 #include "common/FileSystem.hh"
 #include "common/Logging.hh"
 #include "mgm/Namespace.hh"
+#include "mgm/drain/DrainFailures.hh"
 #include "namespace/interface/IFileMD.hh"
 #include "proto/FileMd.pb.h"
 #include <XrdCl/XrdClCopyProcess.hh>
@@ -195,7 +196,20 @@ public:
   //!
   //! @param error error message
   //----------------------------------------------------------------------------
-  void ReportError(const std::string& error);
+  void ReportError(const std::string& error,
+                   DrainFailure reason = DrainFailure::Internal);
+
+  DrainFailure
+  GetFailureReason() const
+  {
+    return mFailureReason;
+  }
+
+  const std::string&
+  GetFailureLogId() const
+  {
+    return mFailureLogId;
+  }
 
   //----------------------------------------------------------------------------
   //! Set drain transfer status
@@ -276,6 +290,9 @@ public:
 private:
 #endif
   friend class FsckEntry;
+
+  void RecordTransferFailure(const std::string& error, DrainFailure reason,
+                             const std::string& log_id);
 
   //----------------------------------------------------------------------------
   //! Struct holding info about a file to be drained
@@ -367,6 +384,8 @@ private:
   //! Actual file system id used for the current drain transfer, can point to
   //! the file system of a replica of the file
   std::atomic<eos::common::FileSystem::fsid_t> mTxFsIdSource;
+  DrainFailure mFailureReason{DrainFailure::Internal};
+  std::string mFailureLogId;
   std::string mErrorString; ///< Error message
   std::atomic<Status> mStatus; ///< Status of the drain job
   std::set<eos::common::FileSystem::fsid_t> mTriedSrcs; ///< Tried src

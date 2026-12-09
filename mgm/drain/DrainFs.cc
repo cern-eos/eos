@@ -194,6 +194,9 @@ DrainFs::DoIt()
 
   // Loop to drain the files
   while (!mDrainStop && (state != State::Done) && (state != State::Failed)) {
+    if (!mRepairPass) {
+      ++mDrainPasses;
+    }
     mTotalFiles = mNsFsView->getNumFilesOnFs(mFsId);
     mPending = mTotalFiles;
 
@@ -211,6 +214,7 @@ DrainFs::DoIt()
           job->ReportError(SSTR("msg=\"skip currently scheduled drain\" "
                                 "fxid=" << std::hex << it_fid->getElement()));
           eos::common::RWMutexWriteLock wr_lock(mJobsMutex);
+          mFailures.Record(DrainFailure::Busy, it_fid->getElement(), "");
           mJobsFailed.insert(job);
         } else {
           {
@@ -226,7 +230,7 @@ DrainFs::DoIt()
               job->DoIt();
             }
             job->UpdateMgmStats();
-            this->UpdateFinishedJob(job->GetFileIdentifier());
+            this->UpdateFinishedJob(job->GetFileIdentifier(), repair);
           });
         }
 
@@ -259,15 +263,26 @@ DrainFs::DoIt()
     }
   }
 
-  if (mDrainStop || NumRunningJobs()) {
+  const bool interrupted = mDrainStop || NumRunningJobs();
+  if (interrupted) {
     StopJobs();
-    ResetCounters();
     state = State::Failed;
-  } else {
-    if (state == State::Rerun) {
-      FailedDrain();
-      state = State::Failed;
+  }
+
+  if (mStatus == eos::common::DrainStatus::kDrainExpired && !mDrainStop) {
+    const auto remaining = mNsFsView->getNumFilesOnFs(mFsId);
+    eos::common::RWMutexReadLock lock(FsView::gFsView.ViewMutex);
+    if (auto* fs = FsView::gFsView.mIdView.lookupByID(mFsId)) {
+      eos::common::FileSystemUpdateBatch batch;
+      batch.setDrainStatusLocal(mStatus);
+      batch.setLongLongLocal("local.drain.timeleft", 0);
+      batch.setLongLongLocal("local.drain.files", mPending);
+      batch.setLongLongLocal("local.drain.failed", NumFailedJobs());
+      AddOutcome(batch, remaining, "expired");
+      fs->applyBatch(batch);
     }
+  } else if (interrupted) {
+    ResetCounters();
   }
 
   eos_notice("msg=\"finished draining\" fsid=%d state=%i", mFsId, state);
@@ -278,7 +293,7 @@ DrainFs::DoIt()
 // Update internal structures one a job is finished
 //----------------------------------------------------------------------------
 void
-DrainFs::UpdateFinishedJob(const eos::IFileMD::id_t fid)
+DrainFs::UpdateFinishedJob(const eos::IFileMD::id_t fid, bool repair)
 {
   gOFS->mFidTracker.RemoveEntry(fid);
   eos::common::RWMutexWriteLock wr_lock(mJobsMutex);
@@ -287,10 +302,14 @@ DrainFs::UpdateFinishedJob(const eos::IFileMD::id_t fid)
   if (it != mJobsRunning.end()) {
     auto job = it->second;
 
-    // Jobs without a destination are only logged, a full group fails every file
-    if ((job->GetStatus() == DrainTransferJob::Status::Failed) &&
-        (job->GetTargetFsId() != 0ul)) {
-      mJobsFailed.insert(job);
+    if (job->GetStatus() == DrainTransferJob::Status::Failed) {
+      mFailures.Record(job->GetFailureReason(), fid, job->GetFailureLogId());
+      // Keep the legacy failed-job list, which omits jobs without a target.
+      if (job->GetTargetFsId() != 0ul) {
+        mJobsFailed.insert(job);
+      }
+    } else if (repair && job->GetStatus() == DrainTransferJob::Status::OK) {
+      ++mRecovered;
     }
 
     (void) mJobsRunning.erase(it);
@@ -316,6 +335,7 @@ DrainFs::SuccessfulDrain()
     batch.setLongLongLocal("local.drain.timeleft", 0);
     batch.setLongLongLocal("local.drain.failed", 0);
     batch.setLongLongLocal("local.drain.files", 0);
+    AddOutcome(batch, 0, "drained");
 
     const bool mark_empty = !gOFS->Shutdown;
 
@@ -348,7 +368,7 @@ DrainFs::SuccessfulDrain()
 // Mark file system drain as failed
 //------------------------------------------------------------------------------
 void
-DrainFs::FailedDrain()
+DrainFs::FailedDrain(uint64_t remaining)
 {
   eos_notice("msg=\"failed drain\" fsid=%d", mFsId);
   eos::common::RWMutexReadLock fs_rd_lock(FsView::gFsView.ViewMutex);
@@ -361,7 +381,33 @@ DrainFs::FailedDrain()
     batch.setLongLongLocal("local.drain.timeleft", 0);
     batch.setLongLongLocal("local.drain.progress", 100);
     batch.setLongLongLocal("local.drain.failed", NumFailedJobs());
+    AddOutcome(batch, remaining, "failed");
     fs->applyBatch(batch);
+  }
+}
+
+void
+DrainFs::AddOutcome(eos::common::FileSystemUpdateBatch& batch, uint64_t remaining,
+                    const char* result) const
+{
+  eos::common::RWMutexReadLock lock(mJobsMutex);
+  const auto causes = mFailures.FormatCounts();
+  batch.setStringLocal("local.drain.phase", "");
+  batch.setLongLongLocal("local.drain.remaining", remaining);
+  batch.setLongLongLocal("local.drain.attempts", mDrainPasses);
+  batch.setLongLongLocal("local.drain.recovered", mRecovered);
+  batch.setStringLocal("local.drain.failure_reasons", causes);
+
+  eos_notice("msg=\"drain outcome\" fsid=%lu result=%s remaining=%llu "
+             "attempts=%llu recovered=%llu causes=\"%s\"",
+             mFsId, result, remaining, mDrainPasses, mRecovered, causes.c_str());
+  for (const auto& sample : mFailures.GetSamples()) {
+    if (sample.fid) {
+      const auto reason = kDrainFailureNames[static_cast<size_t>(sample.reason)];
+      eos_notice("msg=\"drain failure sample\" fsid=%lu fxid=%08llx "
+                 "reason=%s logid=%s",
+                 mFsId, sample.fid, reason.data(), sample.log_id.c_str());
+    }
   }
 }
 
@@ -516,11 +562,6 @@ DrainFs::UpdateProgress()
 
     if (is_expired) {
       mStatus = eos::common::DrainStatus::kDrainExpired;
-      common::FileSystemUpdateBatch batch;
-      batch.setLongLongLocal("local.drain.timeleft", 0);
-      batch.setLongLongLocal("local.drain.files", mPending);
-      batch.setDrainStatusLocal(mStatus);
-      fs->applyBatch(batch);
       return State::Failed;
     }
 
@@ -581,16 +622,24 @@ DrainFs::UpdateProgress()
     // FileSystem view without any FileMD object, never go away and end up
     // failing the drain once the retries are used up.
     if (mRepairPass) {
-      FailedDrain();
+      FailedDrain(total_files);
       return State::Failed;
     }
 
     if (mNumRetries >= mMaxRetries) {
       if (!mRepairReplicas || mTargetFsId || mDrainStop) {
-        FailedDrain();
+        FailedDrain(total_files);
         return State::Failed;
       }
       mRepairPass = true;
+      {
+        eos::common::RWMutexReadLock lock(FsView::gFsView.ViewMutex);
+        if (auto* fs = FsView::gFsView.mIdView.lookupByID(mFsId)) {
+          eos::common::FileSystemUpdateBatch batch;
+          batch.setStringLocal("local.drain.phase", "repair");
+          fs->applyBatch(batch);
+        }
+      }
       eos_info("msg=\"start drain replica recovery\" fsid=%lu files_left=%llu", mFsId,
                total_files);
     } else {
@@ -625,6 +674,7 @@ DrainFs::ResetCounters()
     batch.setLongLongLocal("local.drain.timeleft", 0);
     batch.setLongLongLocal("local.drain.failed", 0);
     batch.setLongLongLocal("local.drain.files", 0);
+    batch.setStringLocal("local.drain.phase", "");
     batch.setDrainStatusLocal(eos::common::DrainStatus::kNoDrain);
     fs->applyBatch(batch);
   }

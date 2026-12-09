@@ -292,6 +292,11 @@ FileSystem::PublishDrainRequest(eos::common::DrainStatus status,
   FileSystemUpdateBatch batch;
   batch.setDrainStatusLocal(status);
   batch.setStringLocal("local.drain.waitreason", wait_reason);
+  batch.setStringLocal("local.drain.phase", queued ? "waiting" : "drain");
+  batch.setStringLocal("local.drain.remaining", "");
+  batch.setStringLocal("local.drain.attempts", "");
+  batch.setStringLocal("local.drain.recovered", "");
+  batch.setStringLocal("local.drain.failure_reasons", "");
   batch.setStringDurable(FS_DRAIN_REQUESTED_NAME, "1");
   batch.setStringDurable(FS_DRAIN_DEFER_LEGACY_MASK, queued && legacy ? "1" : "");
 
@@ -348,6 +353,7 @@ FileSystem::SetDrainRequested(bool requested, bool legacy,
   batch.setStringDurable(eos::common::FS_DRAIN_REQUESTED_NAME, "0");
   batch.setStringDurable(eos::common::FS_DRAIN_DEFER_LEGACY_MASK, "");
   batch.setStringLocal("local.drain.waitreason", "");
+  batch.setStringLocal("local.drain.phase", "");
   return applyBatch(batch, false);
 }
 

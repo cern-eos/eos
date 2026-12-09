@@ -1,9 +1,9 @@
 #!/usr/bin/env bats
 
-load ../bats/eos
+load drain
 
-drain_state() {
-  [ "$(fs_value "$1" local.drain)" = "$2" ]
+start_replica_drain() {
+  eos fs config "$1" configstatus=drain
 }
 
 location_count() {
@@ -34,7 +34,7 @@ verified_locations() {
     group=$(fs_value "$fsid" schedgroup)
     [[ $group = default.* ]] || continue
     writable[$group]=$(( ${writable[$group]:-0} + 1 ))
-    if [ "${writable[$group]}" -ge 3 ]; then
+    if [ "${writable[$group]}" -ge 3 ] && empty_group "$group"; then
       selected=$group
       break
     fi
@@ -78,7 +78,7 @@ verified_locations() {
   eos file verify "$file" "$extra" -checksum
   wait_until 30 verified_locations "$file" 2
   eos fs config "$extra" configstatus=ro
-  eos fs config "$source" configstatus=drain
+  wait_until 20 start_replica_drain "$source"
   wait_until 140 drain_state "$source" drained
   [ "$(replicas "$file" | sort -n)" = "$(printf '%s\n%s\n' "$peer" "$extra" | sort -n)" ]
   same_file "$logs/replicated" "$file"

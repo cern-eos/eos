@@ -1,10 +1,6 @@
 #!/usr/bin/env bats
 
-load ../bats/eos
-
-drain_state() {
-  [ "$(fs_value "$1" local.drain)" = "$2" ]
-}
+load drain
 
 drain_started() {
   case "$(fs_value "$1" local.drain)" in
@@ -23,13 +19,13 @@ drain_started() {
     [[ $group = default.* ]] || continue
     if [ -z "${first_in_group[$group]-}" ]; then
       first_in_group[$group]=$fsid
-    else
+    elif empty_group "$group"; then
       selected=$group
     fi
   done < <(fs_ids)
   [ -n "${selected-}" ] || skip "need two writable filesystems in one default scheduling group"
   for group in "${!first_in_group[@]}"; do
-    if [ "$group" != "$selected" ]; then
+    if [ "$group" != "$selected" ] && empty_group "$group"; then
       other=$group
       break
     fi
