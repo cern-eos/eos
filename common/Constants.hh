@@ -119,6 +119,7 @@ static constexpr auto FS_LIFECYCLE_NAME = "lifecycle";
 //! Whether draining of this filesystem is requested. Its own key so that the
 //! request survives a master failover without being inferred from a status.
 static constexpr auto FS_DRAIN_REQUESTED_NAME = "drain.requested";
+static constexpr auto FS_DRAIN_DEFER_LEGACY_MASK = "drain.defer_legacy_mask";
 //! Special EOS scheduling group space
 static constexpr auto EOS_SPARE_GROUP = "spare";
 //! Application lock attribute

@@ -83,8 +83,9 @@ public:
   //!
   //! @return true if drain started successfully, otherwise false
   //----------------------------------------------------------------------------
-  bool StartFsDrain(eos::mgm::FileSystem* fs,
-                    eos::common::FileSystem::fsid_t dst_fsid, std::string& err);
+  bool StartFsDrain(eos::mgm::FileSystem* fs, eos::common::FileSystem::fsid_t dst_fsid,
+                    std::string& err, bool legacy = false,
+                    const std::string* status_comment = nullptr);
 
   //----------------------------------------------------------------------------
   //! Stop draining of a given file system
@@ -162,6 +163,11 @@ private:
   using ListPendingT = std::list<std::pair<eos::common::FileSystem::fsid_t,
         eos::common::FileSystem::fsid_t>>;
 
+  //! Called with the filesystem view and drain locks held.
+  bool AdmitFsDrain(FileSystem* fs, const eos::common::FileSystem::fs_snapshot_t& source,
+                    eos::common::FileSystem::fsid_t dst_fsid, std::string& err,
+                    bool legacy, const std::string* status_comment, bool& queued);
+
   //----------------------------------------------------------------------------
   //! Store configuration
   //!
@@ -194,6 +200,7 @@ private:
   eos::common::ThreadPool mThreadPool; ///< Thread pool for drain jobs
   //! Max number of file system per node in draining in parallel
   std::atomic_uint mMaxFsInParallel;
+  std::atomic_uint mMaxFsPerGroup{0};
 };
 
 EOSMGMNAMESPACE_END

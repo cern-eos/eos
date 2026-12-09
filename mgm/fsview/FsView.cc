@@ -1568,6 +1568,7 @@ FsView::GetFileSystemFormat(std::string option)
     format += "key=stat.statfs.fused:format=ol|";
     format += "key=stat.statfs.files:format=ol|";
     format += "key=local.drain:format=os|";
+    format += "key=local.drain.waitreason:format=os|";
     format += "key=local.drain.progress:format=ol:tag=progress|";
     format += "key=local.drain.files:format=ol|";
     format += "key=local.drain.bytesleft:format=ol|";

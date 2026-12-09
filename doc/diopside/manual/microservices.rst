@@ -1136,6 +1136,18 @@ The values can be modified via:
    EOS Console [root://localhost] |/> space config default space.drainer.node.nfs=20
    EOS Console [root://localhost] |/> space config default space.drainer.fs.ntx=50
 
+To also limit parallel filesystem drains within each scheduling group:
+
+.. code-block:: bash
+
+   EOS Console [root://localhost] |/> ns drain set max-fs-per-group=1
+
+The default, 0, means unlimited by group. A queued drain reports
+``local.drain.waitreason`` as ``node-limit`` or ``group-limit`` in
+``eos fs ls -m``. For the legacy ``configstatus=drain`` command, EOS applies
+the read-only mask when the request starts, so a healthy queued filesystem can
+still receive replicas. Explicit ``sched=`` settings take effect when issued.
+
 If a drain finishes but files are still left on the file system, for example
 because some transfers failed due to transient errors, the full file system
 drain is restarted. This is repeated at most ``drainer.retries`` times

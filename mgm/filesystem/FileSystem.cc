@@ -221,10 +221,11 @@ FileSystem::SetLegacyConfigStatus(eos::common::ConfigStatus status,
     lifecycle = FsLifecycle::kOff;
   }
 
-  // The drain request goes first, and a refusal aborts the whole change: the
-  // status ladder behaved the same way, leaving the file system as it was
-  // when the engine would not start
-  if (!SetDrainRequested(status == ConfigStatus::kDrain)) {
+  if (status == ConfigStatus::kDrain) {
+    return SetDrainRequested(true, true, status_comment);
+  }
+
+  if (!SetDrainRequested(false)) {
     return false;
   }
 
@@ -255,6 +256,19 @@ FileSystem::DoSetSchedOps(eos::common::FsOpMask ops, eos::common::FsLifecycle li
   }
 
   eos::common::FileSystemUpdateBatch batch;
+  AddSchedOps(batch, ops, lifecycle);
+
+  if (status_comment) {
+    batch.setStringDurable("statuscomment", *status_comment);
+  }
+
+  return applyBatch(batch, wait);
+}
+
+void
+FileSystem::AddSchedOps(eos::common::FileSystemUpdateBatch& batch,
+                        eos::common::FsOpMask ops, eos::common::FsLifecycle lifecycle)
+{
   batch.setStringDurable(eos::common::FS_SCHED_OPS_NAME,
                          eos::common::FormatSchedMask(ops));
   batch.setStringDurable(eos::common::FS_LIFECYCLE_NAME,
@@ -266,19 +280,38 @@ FileSystem::DoSetSchedOps(eos::common::FsOpMask ops, eos::common::FsLifecycle li
   batch.setStringDurable("configstatus",
                          eos::common::FileSystem::GetConfigStatusAsString(
                              eos::common::DeriveLegacyConfigStatus(ops, is_empty)));
+}
+
+bool
+FileSystem::PublishDrainRequest(eos::common::DrainStatus status,
+                                const std::string& wait_reason, bool legacy,
+                                const std::string* status_comment)
+{
+  using namespace eos::common;
+  const bool queued = status == DrainStatus::kDrainWait;
+  FileSystemUpdateBatch batch;
+  batch.setDrainStatusLocal(status);
+  batch.setStringLocal("local.drain.waitreason", wait_reason);
+  batch.setStringDurable(FS_DRAIN_REQUESTED_NAME, "1");
+  batch.setStringDurable(FS_DRAIN_DEFER_LEGACY_MASK, queued && legacy ? "1" : "");
+
+  if (legacy && !queued) {
+    AddSchedOps(batch, kMaskAllReads, FsLifecycle::kActive);
+  }
 
   if (status_comment) {
     batch.setStringDurable("statuscomment", *status_comment);
   }
 
-  return applyBatch(batch, wait);
+  return applyBatch(batch, false);
 }
 
 //------------------------------------------------------------------------------
 // Request or stop draining of this file system
 //------------------------------------------------------------------------------
 bool
-FileSystem::SetDrainRequested(bool requested)
+FileSystem::SetDrainRequested(bool requested, bool legacy,
+                              const std::string* status_comment)
 {
   // Only the master drains
   if (!ShouldBroadCast()) {
@@ -288,10 +321,14 @@ FileSystem::SetDrainRequested(bool requested)
   std::string out_msg;
 
   if (requested) {
-    if (!gOFS->mDrainEngine.StartFsDrain(this, 0, out_msg)) {
+    legacy = legacy || GetString(eos::common::FS_DRAIN_DEFER_LEGACY_MASK) == "1";
+
+    if (!gOFS->mDrainEngine.StartFsDrain(this, 0, out_msg, legacy, status_comment)) {
       eos_static_err("%s", out_msg.c_str());
       return false;
     }
+
+    return true;
   } else {
     if (!gOFS->mDrainEngine.StopFsDrain(this, out_msg)) {
       eos_static_debug("%s", out_msg.c_str());
@@ -308,7 +345,9 @@ FileSystem::SetDrainRequested(bool requested)
   }
 
   eos::common::FileSystemUpdateBatch batch;
-  batch.setStringDurable(eos::common::FS_DRAIN_REQUESTED_NAME, requested ? "1" : "0");
+  batch.setStringDurable(eos::common::FS_DRAIN_REQUESTED_NAME, "0");
+  batch.setStringDurable(eos::common::FS_DRAIN_DEFER_LEGACY_MASK, "");
+  batch.setStringLocal("local.drain.waitreason", "");
   return applyBatch(batch, false);
 }
 

@@ -40,8 +40,9 @@ constexpr std::chrono::seconds DrainFs::sStallTimeout;
 //------------------------------------------------------------------------------
 DrainFs::DrainFs(eos::common::ThreadPool& thread_pool, eos::IFsView* fs_view,
                  eos::common::FileSystem::fsid_t src_fsid,
-                 eos::common::FileSystem::fsid_t dst_fsid)
+                 eos::common::FileSystem::fsid_t dst_fsid, std::string scheduling_group)
     : mNsFsView(fs_view)
+    , mSchedulingGroup(std::move(scheduling_group))
     , mFsId(src_fsid)
     , mTargetFsId(dst_fsid)
     , mStatus(eos::common::DrainStatus::kNoDrain)

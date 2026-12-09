@@ -56,7 +56,7 @@ NamespaceCompletion(CommandCompletionSchema& schema, CLI::App& app)
   auto& drain = schema.sub(app, "drain");
   schema.sub(drain, "list");
   schema.argument(schema.sub(drain, "set"), "setting",
-                  {"max-thread-pool-size=", "max-fs-per-node="});
+                  {"max-thread-pool-size=", "max-fs-per-node=", "max-fs-per-group="});
   auto& reserve = schema.sub(app, "reserve-ids");
   schema.argument(reserve, "file_id");
   schema.argument(reserve, "container_id");

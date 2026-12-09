@@ -21,14 +21,15 @@
  ************************************************************************/
 
 #include "mgm/drain/Drainer.hh"
-#include "mgm/ofs/XrdMgmOfs.hh"
+#include "common/StacktraceHere.hh"
+#include "common/StringTokenizer.hh"
+#include "common/table_formatter/TableFormatterBase.hh"
 #include "mgm/drain/DrainFs.hh"
 #include "mgm/drain/DrainTransferJob.hh"
 #include "mgm/fsview/FsView.hh"
 #include "mgm/imaster/IMaster.hh"
-#include "common/StringTokenizer.hh"
-#include "common/StacktraceHere.hh"
-#include "common/table_formatter/TableFormatterBase.hh"
+#include "mgm/ofs/XrdMgmOfs.hh"
+#include <charconv>
 
 namespace
 {
@@ -36,6 +37,7 @@ namespace
 std::string kDrainerCfg = "drainer";
 //! Max number of file systems that can be drained in parallel per node
 std::string kDrainerMaxFs      = "max-fs-per-node";
+constexpr auto kDrainerMaxFsPerGroup = "max-fs-per-group";
 //! Max number of threads that the drainer can spawn
 std::string kDrainerMaxThreads = "max-thread-pool-size";
 }
@@ -80,9 +82,8 @@ Drainer::~Drainer()
 // Start draining of a given file system
 //------------------------------------------------------------------------------
 bool
-Drainer::StartFsDrain(eos::mgm::FileSystem* fs,
-                      eos::common::FileSystem::fsid_t dst_fsid,
-                      std::string& err)
+Drainer::StartFsDrain(eos::mgm::FileSystem* fs, eos::common::FileSystem::fsid_t dst_fsid,
+                      std::string& err, bool legacy, const std::string* status_comment)
 {
   using eos::common::FileSystem;
   FileSystem::fsid_t src_fsid = fs->GetId();
@@ -121,57 +122,95 @@ Drainer::StartFsDrain(eos::mgm::FileSystem* fs,
   }
 
   eos::common::RWMutexWriteLock wr_lock(mDrainMutex);
-  auto it_drainfs = mDrainFs.find(src_snapshot.mHostPort);
+  const auto pending =
+      std::find_if(mPending.begin(), mPending.end(),
+                   [src_fsid](const auto& request) { return request.first == src_fsid; });
+  const auto running = mDrainFs.find(src_snapshot.mHostPort);
 
-  if (it_drainfs != mDrainFs.end()) {
-    // Check if the fs is already draining for this node
-    auto it = std::find_if(it_drainfs->second.begin(), it_drainfs->second.end(),
-    [src_fsid](const std::shared_ptr<DrainFs>& elem) -> bool {
-      return (elem->GetFsId() == src_fsid);
-    });
-
-    if (it != it_drainfs->second.end()) {
-      err = SSTR("error: drain has already started for the given fsid="
-                 << src_fsid);
-      return false;
-    } else {
-      // Check if drain request is not already pending
-      auto it_pending = std::find_if(mPending.begin(), mPending.end(),
-                                     [src_fsid](const std::pair<FileSystem::fsid_t,
-      FileSystem::fsid_t>& elem) -> bool {
-        return (elem.first == src_fsid);
-      });
-
-      if (it_pending != mPending.end()) {
-        err = SSTR("error: drain jobs is already pending for fsid="
-                   << src_fsid);
-        return false;
-      }
-
-      // Check if we have reached the max fs per node for this node
-      if (it_drainfs->second.size() >= mMaxFsInParallel) {
-        fs->SetDrainStatus(eos::common::DrainStatus::kDrainWait);
-        mPending.push_back(std::make_pair(src_fsid, dst_fsid));
-        return true;
-      }
-    }
-  }
-
-  // Start the drain
-  std::shared_ptr<DrainFs> dfs(new DrainFs(mThreadPool, gOFS->eosFsView,
-                               src_fsid, dst_fsid));
-
-  try {
-    auto future = std::async(std::launch::async, &DrainFs::DoIt, dfs.get());
-    dfs->SetFuture(std::move(future));
-    mDrainFs[src_snapshot.mHostPort].emplace(dfs);
-  } catch (const std::exception& e) {
-    err = SSTR("Starting drain thread failure, std::async exception"
-               << e.what());
+  if ((pending != mPending.end()) ||
+      ((running != mDrainFs.end()) &&
+       std::any_of(
+           running->second.begin(), running->second.end(),
+           [src_fsid](const auto& drain) { return drain->GetFsId() == src_fsid; }))) {
+    err = SSTR("error: drain already requested for fsid=" << src_fsid);
     return false;
   }
 
+  bool queued = false;
+  if (!AdmitFsDrain(fs, src_snapshot, dst_fsid, err, legacy, status_comment, queued)) {
+    return false;
+  }
+
+  if (queued) {
+    mPending.emplace_back(src_fsid, dst_fsid);
+  }
   return true;
+}
+
+bool
+Drainer::AdmitFsDrain(FileSystem* fs,
+                      const eos::common::FileSystem::fs_snapshot_t& source,
+                      eos::common::FileSystem::fsid_t dst_fsid, std::string& err,
+                      bool legacy, const std::string* status_comment, bool& queued)
+{
+  using eos::common::DrainStatus;
+  const auto node = mDrainFs.find(source.mHostPort);
+  const auto group_limit = mMaxFsPerGroup.load();
+  std::string wait_reason;
+
+  if ((node != mDrainFs.end()) && (node->second.size() >= mMaxFsInParallel)) {
+    wait_reason = "node-limit";
+  } else if (group_limit && !source.mGroup.empty()) {
+    size_t group_drains = 0;
+    for (const auto& [host, drains] : mDrainFs) {
+      group_drains += std::count_if(drains.begin(), drains.end(), [&](const auto& drain) {
+        return drain->GetSchedulingGroup() == source.mGroup;
+      });
+    }
+
+    if (group_drains >= group_limit) {
+      wait_reason = "group-limit";
+    }
+  }
+
+  if (!wait_reason.empty()) {
+    queued = true;
+    if (fs->PublishDrainRequest(DrainStatus::kDrainWait, wait_reason, legacy,
+                                status_comment)) {
+      return true;
+    }
+    err = "error: could not publish queued drain request";
+    return false;
+  }
+
+  // The worker must see the drain request and any legacy write fence before
+  // it can finish an empty disk or start processing files.
+  auto drain = std::make_shared<DrainFs>(mThreadPool, gOFS->eosFsView, fs->GetId(),
+                                         dst_fsid, source.mGroup);
+  auto& drains = mDrainFs[source.mHostPort];
+  drains.emplace(drain);
+  std::promise<bool> admitted;
+
+  try {
+    auto future = std::async(
+        std::launch::async, [ptr = drain.get(), ready = admitted.get_future()]() mutable {
+          return ready.get() ? ptr->DoIt() : DrainFs::State::Failed;
+        });
+    drain->SetFuture(std::move(future));
+    const bool published =
+        fs->PublishDrainRequest(DrainStatus::kDrainPrepare, "", legacy, status_comment);
+    admitted.set_value(published);
+    if (published) {
+      return true;
+    }
+    err = "error: could not publish drain request";
+  } catch (const std::exception& e) {
+    admitted.set_value(false);
+    err = SSTR("Starting drain thread failure, exception msg=" << e.what());
+  }
+
+  drains.erase(drain);
+  return false;
 }
 
 //------------------------------------------------------------------------------
@@ -194,35 +233,27 @@ Drainer::StopFsDrain(eos::mgm::FileSystem* fs, std::string& err)
   eos::common::RWMutexWriteLock wr_lock(mDrainMutex);
   auto it_drainfs = mDrainFs.find(drain_snapshot.mHostPort);
 
-  if (it_drainfs == mDrainFs.end()) {
-    err = SSTR("error: no drain started for fsid=" << fsid);
-    return false;
-  }
+  const auto pending =
+      std::find_if(mPending.begin(), mPending.end(),
+                   [fsid](const auto& request) { return request.first == fsid; });
 
-  // Check if the fs is draining
-  auto it = std::find_if(it_drainfs->second.begin(), it_drainfs->second.end(),
-  [fsid](const std::shared_ptr<DrainFs>& elem) -> bool {
-    return (elem->GetFsId() == fsid);
-  });
-
-  if (it == it_drainfs->second.end()) {
-    // Check if there is a request pending
-    auto it_pending = std::find_if(mPending.begin(), mPending.end(),
-                                   [fsid](const std::pair<FileSystem::fsid_t,
-    FileSystem::fsid_t>& elem) -> bool {
-      return (elem.first == fsid);
-    });
-
-    if (it_pending != mPending.end()) {
-      (void) mPending.erase(it_pending);
-    }
-
+  if (pending != mPending.end()) {
+    mPending.erase(pending);
     fs->SetDrainStatus(eos::common::DrainStatus::kNoDrain);
-  } else {
-    (*it)->SignalStop();
+    return true;
   }
 
-  return true;
+  if (it_drainfs != mDrainFs.end()) {
+    for (const auto& drain : it_drainfs->second) {
+      if (drain->GetFsId() == fsid) {
+        drain->SignalStop();
+        return true;
+      }
+    }
+  }
+
+  err = SSTR("error: no drain started for fsid=" << fsid);
+  return false;
 }
 
 //------------------------------------------------------------------------------
@@ -422,8 +453,8 @@ std::string
 Drainer::SerializeConfig() const
 {
   std::ostringstream oss;
-  oss << kDrainerMaxThreads << "=" << mThreadPool.GetMaxThreads() << " "
-      << kDrainerMaxFs << "=" << mMaxFsInParallel;
+  oss << kDrainerMaxThreads << "=" << mThreadPool.GetMaxThreads() << " " << kDrainerMaxFs
+      << "=" << mMaxFsInParallel << " " << kDrainerMaxFsPerGroup << "=" << mMaxFsPerGroup;
   return oss.str();
 }
 
@@ -475,6 +506,14 @@ Drainer::SetConfig(const std::string& key, const std::string& val)
       mMaxFsInParallel.store(max_fs_parallel);
       config_change = true;
     }
+  } else if (key == kDrainerMaxFsPerGroup) {
+    unsigned int limit = 0;
+    const auto end = val.data() + val.size();
+    const auto result = std::from_chars(val.data(), end, limit);
+    if (result.ec != std::errc{} || result.ptr != end) {
+      return false;
+    }
+    config_change = mMaxFsPerGroup.exchange(limit) != limit;
   } else {
     return false;
   }
@@ -494,22 +533,49 @@ Drainer::SetConfig(const std::string& key, const std::string& val)
 void
 Drainer::HandleQueued()
 {
-  std::string msg;
-  ListPendingT lst;
+  std::vector<eos::common::FileSystem::fsid_t> pending;
   {
-    eos::common::RWMutexWriteLock wr_lock(mDrainMutex);
-    std::swap(lst, mPending);
+    eos::common::RWMutexReadLock lock(mDrainMutex);
+    for (const auto& [fsid, destination] : mPending) {
+      pending.push_back(fsid);
+    }
   }
 
-  while (!lst.empty()) {
-    auto pair = lst.front();
-    lst.pop_front();
-    eos::common::RWMutexReadLock fs_rd_lock(FsView::gFsView.ViewMutex);
-    FileSystem* fs = FsView::gFsView.mIdView.lookupByID(pair.first);
+  for (const auto fsid : pending) {
+    eos::common::RWMutexReadLock fs_lock(FsView::gFsView.ViewMutex);
+    FileSystem* fs = FsView::gFsView.mIdView.lookupByID(fsid);
+    bool admitted = false;
+    {
+      eos::common::RWMutexWriteLock drain_lock(mDrainMutex);
+      auto request =
+          std::find_if(mPending.begin(), mPending.end(),
+                       [fsid](const auto& item) { return item.first == fsid; });
 
-    if (fs && !StartFsDrain(fs, pair.second, msg)) {
-      eos_static_err("msg=\"failed to start pending drain src_fsid=%lu\""
-                     " msg=\"%s\"", pair.first, msg.c_str());
+      if (request == mPending.end()) {
+        continue;
+      }
+
+      if (!fs) {
+        mPending.erase(request);
+        continue;
+      }
+
+      eos::common::FileSystem::fs_snapshot_t source;
+      fs->SnapShotFileSystem(source);
+      const bool legacy = fs->GetString(eos::common::FS_DRAIN_DEFER_LEGACY_MASK) == "1";
+      bool queued = false;
+      std::string err;
+      if (!AdmitFsDrain(fs, source, request->second, err, legacy, nullptr, queued)) {
+        eos_static_err("msg=\"failed to start pending drain\" src_fsid=%lu err=\"%s\"",
+                       fsid, err.c_str());
+      } else if (!queued) {
+        mPending.erase(request);
+        admitted = true;
+      }
+    }
+
+    if (admitted) {
+      FsView::gFsView.StoreFsConfig(fs);
     }
   }
 }

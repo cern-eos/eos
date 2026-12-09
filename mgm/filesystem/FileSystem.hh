@@ -142,7 +142,8 @@ public:
   //!
   //! @return true if successful, otherwise false
   //----------------------------------------------------------------------------
-  bool SetDrainRequested(bool requested);
+  bool SetDrainRequested(bool requested, bool legacy = false,
+                         const std::string* status_comment = nullptr);
 
   //----------------------------------------------------------------------------
   //! Set the lifecycle of this file system on its own, leaving the permission
@@ -169,6 +170,14 @@ public:
   void DecrementBalanceTx();
 
 private:
+  friend class Drainer;
+
+  bool PublishDrainRequest(eos::common::DrainStatus status,
+                           const std::string& wait_reason, bool legacy,
+                           const std::string* status_comment);
+
+  static void AddSchedOps(eos::common::FileSystemUpdateBatch& batch,
+                          eos::common::FsOpMask ops, eos::common::FsLifecycle lifecycle);
   static const std::string sGeotagTag;
   static const std::string sErrcTag;
   //! Number of running balance transfers

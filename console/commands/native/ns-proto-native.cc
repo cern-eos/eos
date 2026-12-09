@@ -617,6 +617,8 @@ std::string MakeNsHelp()
       << "                                  [default 100, minimum 5]          \n"
       << "           max-fs-per-node      : max number of file systems per node that\n"
       << "                                  can be drained in parallel [default 5]\n"
+      << "           max-fs-per-group     : parallel drains per scheduling group\n"
+      << "                                  [default 0, unlimited]\n"
       << std::endl
       << "  ns reserve-ids <file id> <container id>\n"
       << "    blacklist file and container IDs below the given threshold. The namespace\n"
@@ -884,7 +886,9 @@ NamespaceHelp()
                 .append("=<value>"),
             "Maximum threads in the drain pool (default: 100; minimum: 5)."},
            {StyledHelpText("max-fs-per-node", TextStyle::Identifier).append("=<value>"),
-            "Maximum file systems per node drained in parallel (default: 5)."}},
+            "Maximum file systems per node drained in parallel (default: 5)."},
+           {StyledHelpText("max-fs-per-group", TextStyle::Identifier).append("=<value>"),
+            "Maximum parallel drains per scheduling group (0 means unlimited)."}},
           {},
           {},
           {}}}},

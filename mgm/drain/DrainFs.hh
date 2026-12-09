@@ -64,7 +64,7 @@ public:
   //----------------------------------------------------------------------------
   DrainFs(eos::common::ThreadPool& thread_pool, eos::IFsView* fs_view,
           eos::common::FileSystem::fsid_t src_fsid,
-          eos::common::FileSystem::fsid_t dst_fsid = 0);
+          eos::common::FileSystem::fsid_t dst_fsid, std::string scheduling_group);
 
   //----------------------------------------------------------------------------
   //! Destructor
@@ -93,6 +93,12 @@ public:
   inline eos::common::FileSystem::fsid_t GetFsId() const
   {
     return mFsId;
+  }
+
+  const std::string&
+  GetSchedulingGroup() const
+  {
+    return mSchedulingGroup;
   }
 
   //----------------------------------------------------------------------------
@@ -236,6 +242,7 @@ private:
   constexpr static std::chrono::seconds sRefreshTimeout {60};
   constexpr static std::chrono::seconds sStallTimeout {600};
   eos::IFsView* mNsFsView; ///< File system view
+  const std::string mSchedulingGroup;    ///< Group at admission
   eos::common::FileSystem::fsid_t mFsId; ///< Drain source fsid
   eos::common::FileSystem::fsid_t mTargetFsId; /// Drain target fsid
   eos::common::DrainStatus mStatus;
