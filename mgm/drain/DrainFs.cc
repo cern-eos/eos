@@ -118,6 +118,7 @@ DrainFs::GetSpaceConfiguration(const std::string& space_name)
       }
 
       mPurgeRecycle = (space->GetConfigMember("drainer.purge.recycle") == "on");
+      mRepairReplicas = (space->GetConfigMember("drainer.repair.replica") == "on");
     } else {
       eos_static_warning("msg=\"space %s not yet initialized\"",
                          space_name.c_str());
@@ -204,6 +205,8 @@ DrainFs::DoIt()
         job->SetMinTransferRate(mMinTxRate);
         job->SetPurgeRecycle(mPurgeRecycle);
 
+        // Each pass acquires the FID anew. The drain owns the reservation
+        // during recovery as well, so stopping the fsck scanner cannot clear it.
         if (!gOFS->mFidTracker.AddEntry(it_fid->getElement(), TrackerType::Drain)) {
           job->ReportError(SSTR("msg=\"skip currently scheduled drain\" "
                                 "fxid=" << std::hex << it_fid->getElement()));
@@ -215,9 +218,13 @@ DrainFs::DoIt()
             eos::common::RWMutexWriteLock wr_lock(mJobsMutex);
             mJobsRunning[it_fid->getElement()] = job;
           }
-          mThreadPool.PushTask<void>([job, this] {
+          mThreadPool.PushTask<void>([job, this, repair = mRepairPass] {
             job->UpdateMgmStats();
-            job->DoIt();
+            if (repair) {
+              job->DoRecovery();
+            } else {
+              job->DoIt();
+            }
             job->UpdateMgmStats();
             this->UpdateFinishedJob(job->GetFileIdentifier());
           });
@@ -366,36 +373,16 @@ DrainFs::StopJobs()
 {
   eos_notice("msg=\"stopping all running drain jobs\" fsid=%d", mFsId);
   {
-    // Signal all drain jobs to stop/cancel
-    eos::common::RWMutexReadLock rd_lock(mJobsMutex);
-
-    for (const auto& pair : mJobsRunning) {
-      auto& job = pair.second;
-
-      if (job->GetStatus() == DrainTransferJob::Status::Running) {
-        job->Cancel();
-      }
+    eos::common::RWMutexReadLock lock(mJobsMutex);
+    for (const auto& [fid, job] : mJobsRunning) {
+      job->Cancel();
     }
   }
-  {
-    // Wait for drain jobs to cancel
-    eos::common::RWMutexWriteLock wr_lock(mJobsMutex);
 
-    while (!mJobsRunning.empty()) {
-      const eos::IFileMD::id_t fid = mJobsRunning.begin()->first;
-      auto job = mJobsRunning.begin()->second;
-      wr_lock.Release();
-
-      while ((job->GetStatus() == DrainTransferJob::Status::Running) ||
-             (job->GetStatus() == DrainTransferJob::Status::Ready)) {
-        std::this_thread::sleep_for(milliseconds(10));
-      }
-
-      // Also clean them up form the tracker
-      gOFS->mFidTracker.RemoveEntry(fid);
-      wr_lock.Grab(mJobsMutex);
-      mJobsRunning.erase(fid);
-    }
+  // Only the worker can release its FID and erase its running job. It may
+  // still be verifying or committing a copy after the transfer has finished.
+  while (NumRunningJobs() != 0) {
+    std::this_thread::sleep_for(milliseconds(10));
   }
 }
 
@@ -593,15 +580,25 @@ DrainFs::UpdateProgress()
     // the retries are exhausted. Ghost entries i.e. fids registered in the
     // FileSystem view without any FileMD object, never go away and end up
     // failing the drain once the retries are used up.
-    if (mNumRetries >= mMaxRetries) {
+    if (mRepairPass) {
       FailedDrain();
       return State::Failed;
     }
 
-    ++mNumRetries;
-    eos_info("msg=\"restart drain\" fsid=%lu files_left=%llu failed=%llu "
-             "retry=%u max_retries=%u",
-             mFsId, total_files, NumFailedJobs(), mNumRetries, mMaxRetries.load());
+    if (mNumRetries >= mMaxRetries) {
+      if (!mRepairReplicas || mTargetFsId || mDrainStop) {
+        FailedDrain();
+        return State::Failed;
+      }
+      mRepairPass = true;
+      eos_info("msg=\"start drain replica recovery\" fsid=%lu files_left=%llu", mFsId,
+               total_files);
+    } else {
+      ++mNumRetries;
+      eos_info("msg=\"restart drain\" fsid=%lu files_left=%llu failed=%llu "
+               "retry=%u max_retries=%u",
+               mFsId, total_files, NumFailedJobs(), mNumRetries, mMaxRetries.load());
+    }
     mTotalFiles = total_files;
     mPending = mTotalFiles;
     eos::common::RWMutexWriteLock wr_lock(mJobsMutex);

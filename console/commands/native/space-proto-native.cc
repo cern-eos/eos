@@ -88,6 +88,8 @@ std::string MakeSpaceHelp()
          "[ default=3 ]\n"
       << "space config <space-name> space.drainer.purge.recycle=on|off          : "
          "purge recycle-bin files that fail to drain [ default=off ]\n"
+      << "space config <space-name> space.drainer.repair.replica=on|off         : "
+         "recover verified two-replica files after drain retries [ default=off ]\n"
       << "space config <space-name> space.groupbalancer=on|off                  : "
          "enable/disable the group balancer [ default=off ]\n"
       << "space config <space-name> space.groupbalancer.ntx=<ntx>               : "

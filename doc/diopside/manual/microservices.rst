@@ -1158,6 +1158,21 @@ drain is restarted. This is repeated at most ``drainer.retries`` times
    EOS Console [root://localhost] |/> space config default space.drainer.retries=5
 
 
+A space can opt into one recovery pass after its ordinary retries are exhausted:
+
+.. code-block:: bash
+
+   EOS Console [root://localhost] |/> space config default space.drainer.repair.replica=on
+
+Recovery handles non-empty files with a two-replica layout and a namespace
+checksum when the draining filesystem is fenced against writes. It checks
+the surviving replicas on FSTs that can confirm the replicas are closed for
+writing. If fewer than two surviving replicas have matching disk-scan
+checksums, it tries to create a replacement with a verified transfer. It unlinks the
+draining location once two verified replicas are still registered for the same
+file contents. A failed copy leaves the draining location
+registered. The default is off.
+
 Example Drain Process
 """""""""""""""""""""
 

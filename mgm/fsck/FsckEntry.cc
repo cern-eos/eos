@@ -27,6 +27,7 @@
 #include "common/StringConversion.hh"
 #include "mgm/fsck/Fsck.hh"
 #include "mgm/fsview/FsView.hh"
+#include "mgm/imaster/IMaster.hh"
 #include "mgm/ofs/XrdMgmOfs.hh"
 #include "mgm/proc/proc_fs.hh"
 #include "mgm/stat/Stat.hh"
@@ -35,6 +36,7 @@
 #include "namespace/interface/IView.hh"
 #include "namespace/ns_quarkdb/persistency/MetadataFetcher.hh"
 #include <algorithm>
+#include <cstring>
 
 using eos::common::StringConversion;
 using eos::common::LayoutId;
@@ -51,10 +53,14 @@ EOSMGMNAMESPACE_BEGIN
 FsckEntry::FsckEntry(eos::IFileMD::id_t fid,
                      const std::set<eos::common::FileSystem::fsid_t>& fsid_err,
                      const std::string& expected_err, bool best_effort,
-                     std::shared_ptr<qclient::QClient> qcl):
-  mFid(fid), mFsidErr(fsid_err),
-  mReportedErr(eos::common::ConvertToFsckErr(expected_err)),
-  mBestEffort(best_effort), mRepairFactory(), mQcl(qcl)
+                     std::shared_ptr<qclient::QClient> qcl, bool owns_tracking)
+    : mFid(fid)
+    , mFsidErr(fsid_err)
+    , mReportedErr(eos::common::ConvertToFsckErr(expected_err))
+    , mBestEffort(best_effort)
+    , mRepairFactory()
+    , mQcl(qcl)
+    , mOwnsTracking(owns_tracking)
 {
   using namespace eos::common;
   mMapRepairOps = {
@@ -93,7 +99,7 @@ FsckEntry::FsckEntry(eos::IFileMD::id_t fid,
 //------------------------------------------------------------------------------
 FsckEntry::~FsckEntry()
 {
-  if (gOFS) {
+  if (gOFS && mOwnsTracking) {
     gOFS->mFidTracker.RemoveEntry(mFid);
   }
 }
@@ -744,6 +750,170 @@ FsckEntry::RepairInconsistencies()
   } else {
     return RepairReplicaInconsistencies();
   }
+}
+
+bool
+FsckEntry::IsDrainReplicaCandidate(eos::common::FileSystem::fsid_t drain_fsid) const
+{
+  const auto layout = mMgmFmd.layout_id();
+  return mMgmFmd.cont_id() && mMgmFmd.size() &&
+         (LayoutId::GetLayoutType(layout) == LayoutId::kReplica) &&
+         (LayoutId::GetStripeNumber(layout) == 1) &&
+         (LayoutId::GetChecksumLen(layout) != 0) &&
+         (mMgmFmd.checksum().size() >= LayoutId::GetChecksumLen(layout)) &&
+         std::find(mMgmFmd.locations().begin(), mMgmFmd.locations().end(), drain_fsid) !=
+             mMgmFmd.locations().end();
+}
+
+bool
+FsckEntry::HasMatchingReplica(eos::common::FileSystem::fsid_t fsid,
+                              bool require_disk_checksum) const
+{
+  const auto it = mFstFileInfo.find(fsid);
+  if (it == mFstFileInfo.end() || it->second->mFstErr != FstErr::None) {
+    return false;
+  }
+
+  const auto& replica = *it->second;
+  const auto& fmd = replica.mFstFmd.mProtoFmd;
+  const auto length = LayoutId::GetChecksumLen(mMgmFmd.layout_id());
+  const auto checksum = StringConversion::BinData2HexString(
+      mMgmFmd.checksum().data(), mMgmFmd.checksum().size(), length);
+  const auto& disk_checksum = fmd.diskchecksum();
+  const bool unscanned = disk_checksum.empty() || disk_checksum == "none";
+  const auto& observed_checksum =
+      !require_disk_checksum && unscanned ? fmd.checksum() : disk_checksum;
+  return !checksum.empty() && fmd.fid() == mFid && fmd.fsid() == fsid &&
+         replica.mDiskSize == mMgmFmd.size() && fmd.disksize() == mMgmFmd.size() &&
+         !fmd.filecxerror() && !fmd.blockcxerror() && observed_checksum == checksum;
+}
+
+bool
+FsckEntry::RecoverDrainReplica(DrainTransferJob& transfer,
+                               eos::common::FileSystem::fsid_t drain_fsid)
+{
+  using eos::common::FileSystem;
+  if (CollectMgmInfo() || !IsDrainReplicaCandidate(drain_fsid)) {
+    return false;
+  }
+
+  // Recovery may unlink the drained location without reading that disk. It
+  // must already be fenced against new writes, including for drain=on.
+  {
+    eos::common::RWMutexReadLock lock(FsView::gFsView.ViewMutex);
+    auto* fs = FsView::gFsView.mIdView.lookupByID(drain_fsid);
+    if (!fs || eos::common::AllowsAnyWrite(fs->GetSchedOps())) {
+      return false;
+    }
+  }
+
+  mRequireClosedReplica = true;
+  FileSystem::fsid_t peer = 0;
+  FileSystem::fsid_t unscanned_peer = 0;
+  FileSystem::fsid_t replacement = 0;
+  for (const auto fsid : mMgmFmd.locations()) {
+    if (fsid == drain_fsid || fsid == peer || fsid == EOS_TAPE_FSID) {
+      continue;
+    }
+    if (transfer.mProgressHandler.ShouldCancel(0)) {
+      return false;
+    }
+    CollectFstInfo(fsid);
+    if (HasMatchingReplica(fsid)) {
+      if (peer) {
+        replacement = fsid;
+        break;
+      }
+      peer = fsid;
+    } else if (!unscanned_peer && HasMatchingReplica(fsid, false)) {
+      unscanned_peer = fsid;
+    }
+  }
+
+  if (!peer) {
+    peer = unscanned_peer;
+  }
+  if (!peer) {
+    return false;
+  }
+
+  const bool needs_copy = !replacement;
+  if (needs_copy) {
+    const auto info = transfer.GetFileInfo();
+    if (info.mProto.size() != mMgmFmd.size() ||
+        info.mProto.checksum() != mMgmFmd.checksum() ||
+        info.mProto.cont_id() != mMgmFmd.cont_id() ||
+        info.mProto.layout_id() != mMgmFmd.layout_id() ||
+        std::find(info.mProto.locations().begin(), info.mProto.locations().end(), peer) ==
+            info.mProto.locations().end()) {
+      return false;
+    }
+
+    for (const auto fsid : info.mProto.locations()) {
+      if (fsid != peer) {
+        transfer.mTriedSrcs.insert(fsid);
+      }
+    }
+
+    // Select a destination in the draining filesystem's group, and copy
+    // only from the selected peer. The replication commit verifies the
+    // checksum of the bytes transferred against the namespace.
+    transfer.mTriedSrcs.insert(drain_fsid);
+    transfer.mDropSrc = false;
+    transfer.DoTransfer(info);
+    if (transfer.GetStatus() != DrainTransferJob::Status::OK) {
+      return false;
+    }
+    transfer.mStatus = DrainTransferJob::Status::Running;
+    replacement = transfer.GetTargetFsId();
+    CollectFstInfo(replacement);
+  }
+
+  // A new replica can have a transfer checksum but no disk scan yet. The
+  // existing-replica path requires independent disk checksums on both peers.
+  if (!replacement || !HasMatchingReplica(replacement, !needs_copy)) {
+    return false;
+  }
+
+  return UnlinkRecoveredReplica(transfer, drain_fsid, peer, replacement);
+}
+
+bool
+FsckEntry::UnlinkRecoveredReplica(DrainTransferJob& transfer,
+                                  eos::common::FileSystem::fsid_t drain_fsid,
+                                  eos::common::FileSystem::fsid_t peer,
+                                  eos::common::FileSystem::fsid_t replacement)
+{
+  auto fmd = gOFS->eosFileService->getFileMD(mFid);
+  eos::MDLocking::FileWriteLock lock(fmd.get());
+  const auto checksum = fmd->getChecksum();
+  eos::IFileMD::ctime_t mtime{}, expected_mtime{};
+  fmd->getMTime(mtime);
+  if (mMgmFmd.mtime().size() != sizeof(expected_mtime)) {
+    return false;
+  }
+  std::memcpy(&expected_mtime, mMgmFmd.mtime().data(), sizeof(expected_mtime));
+
+  if (transfer.mProgressHandler.ShouldCancel(0) || !gOFS->mMaster->IsMaster() ||
+      fmd->getContainerId() != mMgmFmd.cont_id() || fmd->getSize() != mMgmFmd.size() ||
+      fmd->getLayoutId() != mMgmFmd.layout_id() ||
+      mtime.tv_sec != expected_mtime.tv_sec || mtime.tv_nsec != expected_mtime.tv_nsec ||
+      checksum.getSize() != mMgmFmd.checksum().size() ||
+      std::memcmp(checksum.getDataPtr(), mMgmFmd.checksum().data(), checksum.getSize()) ||
+      !fmd->hasLocation(peer) || !fmd->hasLocation(replacement)) {
+    return false;
+  }
+
+  if (fmd->hasLocation(drain_fsid)) {
+    // A normal unlink leaves the FST deletion pending until it is acknowledged.
+    fmd->unlinkLocation(drain_fsid);
+    gOFS->eosView->updateFileStore(fmd.get());
+  }
+  transfer.mFsIdTarget = replacement;
+  eos_info(
+      "msg=\"drain replica recovered\" fxid=%08llx fsid=%lu peer=%lu replacement=%lu",
+      mFid, drain_fsid, peer, replacement);
+  return true;
 }
 
 //------------------------------------------------------------------------------
@@ -1432,6 +1602,9 @@ FsckEntry::GetFstFmd(std::unique_ptr<FstFileInfoT>& finfo,
   std::ostringstream oss;
   oss << "/?fst.pcmd=getfmd&fst.getfmd.fsid=" << fsid
       << "&fst.getfmd.fid=" << std::hex << mFid;
+  if (mRequireClosedReplica) {
+    oss << "&fst.getfmd.onlyclosed=1";
+  }
   XrdCl::Buffer arg;
   arg.FromString(oss.str().c_str());
   uint16_t timeout = 10;
@@ -1463,6 +1636,15 @@ FsckEntry::GetFstFmd(std::unique_ptr<FstFileInfoT>& finfo,
 
   // Parse in the file metadata info
   XrdOucEnv fmd_env(response->GetBuffer());
+
+  // Older FSTs ignore onlyclosed. Require their explicit acknowledgement.
+  if (mRequireClosedReplica) {
+    const char* closed = fmd_env.Get("fst.closed");
+    if (!closed || strcmp(closed, "1")) {
+      finfo->mFstErr = FstErr::NoFmdInfo;
+      return false;
+    }
+  }
 
   if (!eos::common::EnvToFstFmd(fmd_env, finfo->mFstFmd)) {
     eos_err("msg=\"failed parsing fmd env\" fsid=%lu", fsid);

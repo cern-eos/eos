@@ -190,6 +190,10 @@ public:
   bool AdjustReplica(eos::IFileMD::id_t fid, const AdjustReplicaOpts& opts,
                      std::string& out_msg);
 
+  //! Run a drain recovery synchronously with the caller's tracked FID.
+  bool RecoverDrainReplica(DrainTransferJob& transfer,
+                           eos::common::FileSystem::fsid_t drain_fsid);
+
   //----------------------------------------------------------------------------
   //! Update the backend given the successful outcome of the repair
   //!

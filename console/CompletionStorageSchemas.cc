@@ -358,12 +358,12 @@ SpaceConfiguration()
     result.emplace_back(key);
   }
   for (const auto* key :
-       {"space.balancer", "space.drainer.purge.recycle", "space.groupbalancer",
-        "space.geobalancer", "space.groupdrainer", "space.lru", "space.filearchivedgc",
-        "space.tracker", "space.inspector", "space.geo.access.policy.write.exact",
-        "space.geo.access.policy.read.exact", "space.altxs", "space.quota",
-        "taperestapi.status", "taperestapi.stage", "space.taperestapi.status",
-        "space.taperestapi.stage"}) {
+       {"space.balancer", "space.drainer.purge.recycle", "space.drainer.repair.replica",
+        "space.groupbalancer", "space.geobalancer", "space.groupdrainer", "space.lru",
+        "space.filearchivedgc", "space.tracker", "space.inspector",
+        "space.geo.access.policy.write.exact", "space.geo.access.policy.read.exact",
+        "space.altxs", "space.quota", "taperestapi.status", "taperestapi.stage",
+        "space.taperestapi.status", "space.taperestapi.stage"}) {
     for (const auto* state : {"on", "off"}) {
       result.emplace_back(std::string(key) + "=" + state);
     }

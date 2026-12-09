@@ -663,6 +663,14 @@ Fsck::AdjustReplica(eos::IFileMD::id_t fid, const AdjustReplicaOpts& opts,
   return true;
 }
 
+bool
+Fsck::RecoverDrainReplica(DrainTransferJob& transfer,
+                          eos::common::FileSystem::fsid_t drain_fsid)
+{
+  FsckEntry entry(transfer.GetFileIdentifier(), {}, "", false, GetQClient(), false);
+  return entry.RecoverDrainReplica(transfer, drain_fsid);
+}
+
 //------------------------------------------------------------------------------
 // Print the current log output
 //------------------------------------------------------------------------------

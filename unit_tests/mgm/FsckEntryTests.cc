@@ -845,3 +845,40 @@ TEST_F(FsckEntryTest, AdjustRainExcludeFs)
   ASSERT_TRUE(mRepairCalls[0].exclude_srcs.empty());
   ASSERT_EQ((std::set<FileSystem::fsid_t>{20}), mRepairCalls[0].exclude_dsts);
 }
+
+TEST_F(FsckEntryTest, DrainRecoveryOnlyHandlesAttachedChecksummedTwoReplicaFiles)
+{
+  ASSERT_TRUE(mFsckEntry->IsDrainReplicaCandidate(3));
+  EXPECT_FALSE(mFsckEntry->IsDrainReplicaCandidate(9));
+  mFsckEntry->mMgmFmd.set_layout_id(std::stoul("0x0100212", nullptr, 16));
+  EXPECT_FALSE(mFsckEntry->IsDrainReplicaCandidate(3));
+
+  mFsckEntry->mMgmFmd.set_layout_id(std::stoul("0x0100112", nullptr, 16));
+  mFsckEntry->mMgmFmd.clear_checksum();
+  EXPECT_FALSE(mFsckEntry->IsDrainReplicaCandidate(3));
+}
+
+TEST_F(FsckEntryTest, DrainRecoveryRequiresReachableReplicaWithMatchingDiskMetadata)
+{
+  auto& replica = *mFsckEntry->mFstFileInfo.at(5);
+  auto& proto = replica.mFstFmd.mProtoFmd;
+  proto.set_fid(mFsckEntry->mMgmFmd.id());
+  ASSERT_TRUE(mFsckEntry->HasMatchingReplica(5));
+  EXPECT_FALSE(mFsckEntry->HasMatchingReplica(9));
+
+  replica.mFstErr = eos::mgm::FstErr::NoContact;
+  EXPECT_FALSE(mFsckEntry->HasMatchingReplica(5));
+  replica.mFstErr = eos::mgm::FstErr::None;
+  proto.set_diskchecksum("00000001");
+  EXPECT_FALSE(mFsckEntry->HasMatchingReplica(5));
+  EXPECT_FALSE(mFsckEntry->HasMatchingReplica(5, false));
+  proto.set_diskchecksum("none");
+  EXPECT_FALSE(mFsckEntry->HasMatchingReplica(5));
+  EXPECT_TRUE(mFsckEntry->HasMatchingReplica(5, false));
+  proto.set_diskchecksum(kChecksum);
+  proto.set_filecxerror(1);
+  EXPECT_FALSE(mFsckEntry->HasMatchingReplica(5));
+  proto.set_filecxerror(0);
+  replica.mDiskSize = kFileSize - 1;
+  EXPECT_FALSE(mFsckEntry->HasMatchingReplica(5));
+}

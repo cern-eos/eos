@@ -179,6 +179,9 @@ public:
   //----------------------------------------------------------------------------
   virtual void DoIt() noexcept;
 
+  //! Process a leftover replica after the ordinary drain attempts finish.
+  void DoRecovery() noexcept;
+
   //----------------------------------------------------------------------------
   //! Cancel ongoing TPC transfer
   //----------------------------------------------------------------------------
@@ -272,6 +275,7 @@ public:
 #else
 private:
 #endif
+  friend class FsckEntry;
 
   //----------------------------------------------------------------------------
   //! Struct holding info about a file to be drained

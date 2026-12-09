@@ -115,7 +115,7 @@ public:
   FsckEntry(eos::IFileMD::id_t fid,
             const std::set<eos::common::FileSystem::fsid_t>& fsid_err,
             const std::string& expected_err, bool best_effort,
-            std::shared_ptr<qclient::QClient> qcl);
+            std::shared_ptr<qclient::QClient> qcl, bool owns_tracking = true);
 
   //----------------------------------------------------------------------------
   //! Destructor
@@ -139,6 +139,10 @@ public:
   //! @return true if successful repair and/or no errors, otherwise false
   //----------------------------------------------------------------------------
   bool Repair();
+
+  //! Recover a two-replica file while the caller owns the FID reservation.
+  bool RecoverDrainReplica(DrainTransferJob& transfer,
+                           eos::common::FileSystem::fsid_t drain_fsid);
 
 private:
 #ifdef IN_TEST_HARNESS
@@ -204,6 +208,14 @@ public:
   //----------------------------------------------------------------------------
   std::vector<eos::common::FileSystem::fsid_t>
   SelectOverReplicatedDrops(size_t num) const;
+
+  bool IsDrainReplicaCandidate(eos::common::FileSystem::fsid_t drain_fsid) const;
+  bool HasMatchingReplica(eos::common::FileSystem::fsid_t fsid,
+                          bool require_disk_checksum = true) const;
+  bool UnlinkRecoveredReplica(DrainTransferJob& transfer,
+                              eos::common::FileSystem::fsid_t drain_fsid,
+                              eos::common::FileSystem::fsid_t peer,
+                              eos::common::FileSystem::fsid_t replacement);
 
   //----------------------------------------------------------------------------
   //! Collect MGM file metadata information
@@ -274,6 +286,8 @@ public:
   FsStatusFnT mFsStatusFn;
   AdjustReplicaOpts mAdjustOpts;          ///< Options set by 'file adjustreplica'
   std::shared_ptr<qclient::QClient> mQcl; ///< QClient object for metadata
+  const bool mOwnsTracking;
+  bool mRequireClosedReplica{false};
 };
 
 EOSMGMNAMESPACE_END

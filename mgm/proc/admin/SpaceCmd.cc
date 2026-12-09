@@ -937,8 +937,8 @@ void SpaceCmd::ConfigSubcmd(const eos::console::SpaceProto_ConfigProto& config,
           (key == "balancer.max-thread-pool-size") ||
           (key == "balancer.update.interval") || (key == "drainer.tx.minrate") ||
           (key == "drainer.retries") || (key == "drainer.fs.ntx") ||
-          (key == "drainer.purge.recycle") || (key == "tracker") ||
-          (key == "inspector") || (key == "inspector.interval") ||
+          (key == "drainer.purge.recycle") || (key == "drainer.repair.replica") ||
+          (key == "tracker") || (key == "inspector") || (key == "inspector.interval") ||
           (key == "inspector.price.disk.tbyear") ||
           (key == "inspector.price.tape.tbyear") || (key == "inspector.price.currency") ||
           (key == "lru") || (key == "lru.interval") || (key == "wfe") ||
@@ -977,7 +977,7 @@ void SpaceCmd::ConfigSubcmd(const eos::console::SpaceProto_ConfigProto& config,
             (key == "geo.access.policy.read.exact") ||
             (key == "geo.access.policy.write.exact") || (key == "filearchivedgc") ||
             (key == "groupdrainer") || (key == "drainer.purge.recycle") ||
-            (key == "altxs")) {
+            (key == "drainer.repair.replica") || (key == "altxs")) {
           applied = true;
 
           if ((value != "on") && (value != "off")) {

@@ -1612,6 +1612,11 @@ XrdFstOfs::FSctl(const int cmd, XrdSfsFSctl& args, XrdOucErrInfo& error,
 
       unsigned long long fileid = eos::common::FileId::Hex2Fid(afid);
       unsigned long fsid = atoi(afsid);
+      const bool only_closed = env.Get("fst.getfmd.onlyclosed") != nullptr;
+      if (only_closed && openedForWriting.isOpen(fsid, fileid)) {
+        return Emsg(epname, error, ETXTBSY,
+                    "query metadata for a replica open for writing", path.c_str());
+      }
       auto fmd = mFmdHandler->LocalGetFmd(fileid, fsid, true);
 
       if (!fmd) {
@@ -1625,6 +1630,9 @@ XrdFstOfs::FSctl(const int cmd, XrdSfsFSctl& args, XrdOucErrInfo& error,
       auto fmdenv = fmd->FmdToEnv();
       int envlen;
       XrdOucString fmdenvstring = fmdenv->Env(envlen);
+      if (only_closed) {
+        fmdenvstring += "&fst.closed=1";
+      }
       error.setErrInfo(fmdenvstring.length() + 1, fmdenvstring.c_str());
       return SFS_DATA;
     }

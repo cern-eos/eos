@@ -26,6 +26,7 @@
 #include "common/LayoutId.hh"
 #include "common/SecEntity.hh"
 #include "common/StringTokenizer.hh"
+#include "mgm/fsck/Fsck.hh"
 #include "mgm/fsview/FsView.hh"
 #include "mgm/ofs/XrdMgmOfs.hh"
 #include "mgm/proc/proc_fs.hh"
@@ -161,6 +162,32 @@ DrainTransferJob::DoIt() noexcept
   PurgeFailedRecycleEntry(fdrain);
 }
 
+void
+DrainTransferJob::DoRecovery() noexcept
+{
+  if (mProgressHandler.ShouldCancel(0)) {
+    ReportError("msg=\"drain recovery cancelled\"");
+    return;
+  }
+
+  mStatus = Status::Running;
+  try {
+    if (gOFS->mFsckEngine->RecoverDrainReplica(*this, mFsIdSource.load())) {
+      mStatus = Status::OK;
+      return;
+    }
+  } catch (const std::exception& e) {
+    ReportError(SSTR("msg=\"drain recovery failed\" fxid="
+                     << eos::common::FileId::Fid2Hex(mFileId) << " error=" << e.what()));
+    return;
+  }
+
+  if (mStatus != Status::Failed) {
+    ReportError(SSTR("msg=\"drain recovery could not verify replacement replicas\" fxid="
+                     << eos::common::FileId::Fid2Hex(mFileId)));
+  }
+}
+
 //------------------------------------------------------------------------------
 // Purge the recycle-bin entry of a file which failed to drain
 //------------------------------------------------------------------------------
@@ -197,7 +224,7 @@ DrainTransferJob::DoTransfer(const FileDrainInfo& fdrain)
 {
   using eos::common::LayoutId;
 
-  while (true) {
+  while (!mProgressHandler.ShouldCancel(0)) {
     if ((mFsIdTarget == 0ul) && !SelectDstFs(fdrain)) {
       if (mStatus != Status::Failed) {
         ReportError(SSTR("msg=\"failed to select destination file system\" fxid="
