@@ -320,7 +320,6 @@ public:
     metad::shared_md md;
     fuse_id id;
     bool rw;
-    std::atomic<bool> flocked;
     std::atomic<bool> edquota;
     std::string _authid;
     std::atomic<bool> update_mtime_on_flush;
@@ -336,7 +335,6 @@ public:
       rw = _rw;
       id = _id;
       update_mtime_on_flush.store(false, std::memory_order_seq_cst);
-      flocked.store(false, std::memory_order_seq_cst);
       edquota.store(false, std::memory_order_seq_cst);
       next_size_flush.store(0, std::memory_order_seq_cst);
       _maxfilesize = 0;
@@ -389,11 +387,6 @@ public:
     void set_update()
     {
       update_mtime_on_flush.store(true, std::memory_order_seq_cst);
-    }
-
-    void set_flocked(bool val)
-    {
-      flocked.store(val, std::memory_order_seq_cst);
     }
 
     void set_edquota()

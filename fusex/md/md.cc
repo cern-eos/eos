@@ -42,6 +42,23 @@
 #include "misc/longstring.hh"
 
 /* -------------------------------------------------------------------------- */
+// Hash used to send fuse's 64bit lock_owner to the MGM, where the protobuf
+// flock().pid field is also 64bit but where MGM converts to a pid_t (32bit)
+static uint32_t
+fold32(uint64_t x)
+{
+  // 1. Avalanche mix (MurmurHash3 64-bit finalizer)
+  x ^= x >> 33;
+  x *= 0xff51afd7ed558ccdULL;
+  x ^= x >> 33;
+  x *= 0xc4ceb9fe1a85ec53ULL;
+  x ^= x >> 33;
+
+  // 2. Fold 64-bit mixed result into 32 bits
+  return (uint32_t)(x ^ (x >> 32));
+}
+
+/* -------------------------------------------------------------------------- */
 metad::metad() : last_heartbeat(0), mdflush(0), mCb(0),
   mdqueue_max_backlog(1000), z_ctx(0), z_socket(0)
 {
@@ -1674,11 +1691,11 @@ metad::dump_container(eos::fusex::container& cont)
 
 /* -------------------------------------------------------------------------- */
 int
-metad::getlk(fuse_req_t req, shared_md md, struct flock* lock)
+metad::getlk(fuse_req_t req, shared_md md, struct flock* lock, uint64_t owner)
 {
   XrdSysMutexHelper locker(md->Locker());
   // fill lock request structure
-  (*md)()->mutable_flock()->set_pid(fuse_req_ctx(req)->pid);
+  (*md)()->mutable_flock()->set_pid(fold32(owner));
   (*md)()->mutable_flock()->set_len(lock->l_len);
   (*md)()->mutable_flock()->set_start(lock->l_start);
   (*md)()->set_operation((*md)()->GETLK);
@@ -1706,12 +1723,12 @@ metad::getlk(fuse_req_t req, shared_md md, struct flock* lock)
   // digest the response
   if (!rc) {
     // store the md->flock response into the flock structure
-    eos_static_notice("pid=%llu len=%llu start=%llu type=%llu\n",
-                      (*md)()->flock().pid(),
-                      (*md)()->flock().len(),
-                      (*md)()->flock().start(),
-                      (*md)()->flock().type());
-    lock->l_pid = (*md)()->flock().pid();
+    eos_static_notice("lockpid=%llu len=%llu start=%llu type=%llu\n",
+                      (*md)()->flock().pid(), (*md)()->flock().len(),
+                      (*md)()->flock().start(), (*md)()->flock().type());
+    // return l_pid zero, as the pid field the MGM is aware of is based on fuse's
+    // lock_owner. Fuse considers 0 to be a valid return, meaning pid unavailable.
+    lock->l_pid = 0;
     lock->l_len = (*md)()->flock().len();
     lock->l_start = (*md)()->flock().start();
     lock->l_whence = SEEK_SET;
@@ -1743,11 +1760,12 @@ metad::getlk(fuse_req_t req, shared_md md, struct flock* lock)
 
 /* -------------------------------------------------------------------------- */
 int
-metad::setlk(fuse_req_t req, shared_md md, struct flock* lock, int sleep)
+metad::setlk(fuse_req_t req, shared_md md, struct flock* lock, uint64_t owner, int sleep)
 {
   XrdSysMutexHelper locker(md->Locker());
   // fill lock request structure
-  (*md)()->mutable_flock()->set_pid(fuse_req_ctx(req)->pid);
+  pid_t lockpid = fold32(owner);
+  (*md)()->mutable_flock()->set_pid(lockpid);
   (*md)()->mutable_flock()->set_len(lock->l_len);
   (*md)()->mutable_flock()->set_start(lock->l_start);
 
@@ -1782,7 +1800,7 @@ metad::setlk(fuse_req_t req, shared_md md, struct flock* lock, int sleep)
 
     // check that we have actually a lock for that before doing an upstream call
     for (auto it = md->LockTable().begin(); it != md->LockTable().end(); ++it) {
-      if (it->l_pid == (pid_t)(*md)()->flock().pid()) {
+      if (it->l_pid == lockpid) {
         backend_call = true;
       }
     }
@@ -1805,13 +1823,16 @@ metad::setlk(fuse_req_t req, shared_md md, struct flock* lock, int sleep)
   if (!rc) {
     // store in the lock table - unlocking done during flush
     if (lock->l_type != F_UNLCK) {
-      md->LockTable().push_back(*lock);
+      struct flock l(*lock);
+      l.l_pid = lockpid;
+      md->LockTable().push_back(l);
     } else {
       // remove from LockTable - not the most efficient
       auto it = md->LockTable().begin();
 
       while (it != md->LockTable().end()) {
-        if (it->l_pid == (pid_t)(*md)()->flock().pid()) {
+        if (it->l_pid == lockpid && it->l_start == lock->l_start) {
+          // todo: account for unlock of only a part of a range lock
           it = md->LockTable().erase(it);
         } else {
           it++;

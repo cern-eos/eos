@@ -745,8 +745,8 @@ public:
 
   uint64_t apply(fuse_req_t req, eos::fusex::container& cont, bool listing);
 
-  int getlk(fuse_req_t req, shared_md md, struct flock* lock);
-  int setlk(fuse_req_t req, shared_md md, struct flock* lock, int sleep);
+  int getlk(fuse_req_t req, shared_md md, struct flock* lock, uint64_t owner);
+  int setlk(fuse_req_t req, shared_md md, struct flock* lock, uint64_t owner, int sleep);
 
   int statvfs(fuse_req_t req, struct statvfs* svfs);
 

@@ -5678,18 +5678,18 @@ EosFuse::release(fuse_req_t req, fuse_ino_t ino, struct fuse_file_info* fi)
   if (fi->fh) {
     data::data_fh* io = (data::data_fh*) fi->fh;
 
-    if (io->flocked.load()) {
-      // unlock all locks for that owner
+    if (fi->flock_release) {
+      // unlock all locks:
+      // in case flock_release is set fuse believes we had an flock on file,
+      // or an OFD fcntl lock. Fuse will have calculated lock_owner so that it
+      // does not match regular fcntl (posix) locks, which are released in
+      // flush. flock_release may still be set if lock is already unlocked.
       struct flock lock;
       lock.l_type = F_UNLCK;
       lock.l_start = 0;
       lock.l_len = -1;
       lock.l_pid = fuse_req_ctx(req)->pid;
-      rc |= Instance().mds.setlk(req, io->mdctx(), &lock, 0);
-
-      if (!rc) {
-        io->set_flocked(false);
-      }
+      rc |= Instance().mds.setlk(req, io->mdctx(), &lock, fi->lock_owner, 0);
     }
 
     std::string cookie = "";
@@ -5922,28 +5922,17 @@ EosFuse::flush(fuse_req_t req, fuse_ino_t ino, struct fuse_file_info* fi)
         }
       }
 
-      // unlock all locks for that owner
-      struct flock lock;
-      lock.l_type = F_UNLCK;
-      lock.l_start = 0;
-      lock.l_len = -1;
-      lock.l_pid = fi->lock_owner;
-
-      if (io->flocked.load()) {
-        lock.l_pid = fuse_req_ctx(req)->pid;
-      }
-
-      rc |= Instance().mds.setlk(req, io->mdctx(), &lock, 0);
-    } else {
-      if (io->flocked.load()) {
-        struct flock lock;
-        lock.l_type = F_UNLCK;
-        lock.l_start = 0;
-        lock.l_len = -1;
-        lock.l_pid = fuse_req_ctx(req)->pid;
-        rc |= Instance().mds.setlk(req, io->mdctx(), &lock, 0);
-      }
     }
+    // unlock all locks for lock_owner:
+    // posix locks are relased on any close. fuse will have calculated
+    // lock_owner such that it distinguishes from flock() or OFD locks.
+    // a lock_owner value is set whether or not there are any actual locks!
+    struct flock lock;
+    lock.l_type = F_UNLCK;
+    lock.l_start = 0;
+    lock.l_len = -1;
+    lock.l_pid = fuse_req_ctx(req)->pid;
+    rc |= Instance().mds.setlk(req, io->mdctx(), &lock, fi->lock_owner, 0);
   }
 
   // report slow flush before we send a reply, otherwise we can get a segv because io can be deleted!
@@ -7402,18 +7391,14 @@ EosFuse::getlk(fuse_req_t req, fuse_ino_t ino,
     data::data_fh* io = (data::data_fh*) fi->fh;
 
     if (io) {
-      rc = Instance().mds.getlk(req, io->mdctx(), lock);
+      rc = Instance().mds.getlk(req, io->mdctx(), lock, fi->lock_owner);
     } else {
       rc = ENXIO;
     }
   }
 
-  eos_static_info("%u %u %u %lu %lu rc=%d", lock->l_type,
-                  lock->l_whence,
-                  lock->l_pid,
-                  lock->l_start,
-                  lock->l_len,
-                  rc);
+  eos_static_info("%u %u %u %lu %lu %lu rc=%d", lock->l_type, lock->l_whence, lock->l_pid,
+                  lock->l_start, lock->l_len, fi->lock_owner, rc);
 
   if (rc) {
     fuse_reply_err(req, rc);
@@ -7458,7 +7443,7 @@ EosFuse::setlk(fuse_req_t req, fuse_ino_t ino,
         {
           // take the exlusive lock only during the setlk call, then release
           Track::Monitor mon("setlk", "fs", Instance().Tracker(), req, ino, true);
-          rc = Instance().mds.setlk(req, io->mdctx(), lock, sleep);
+          rc = Instance().mds.setlk(req, io->mdctx(), lock, fi->lock_owner, sleep);
         }
 
         if (rc && sleep) {
@@ -7558,11 +7543,7 @@ EosFuse::flock(fuse_req_t req, fuse_ino_t ino,
               // Otherwise we risk deadlock if we block other fuse queries coming
               // from a user pid already holding an exclusive flock for this ino.
               Track::Monitor mon("flock", "fs", Instance().Tracker(), req, ino, true);
-              rc = Instance().mds.setlk(req, io->mdctx(), &lock, sleep);
-
-              if (!rc) {
-                io->set_flocked(true);
-              }
+              rc = Instance().mds.setlk(req, io->mdctx(), &lock, fi->lock_owner, sleep);
             }
 
             if (rc && sleep) {
