@@ -21,15 +21,16 @@
  ************************************************************************/
 
 #include "AclCmd.hh"
-#include "mgm/acl/Acl.hh"
-#include "mgm/ofs/XrdMgmOfs.hh"
-#include "common/StringTokenizer.hh"
 #include "common/ErrnoToString.hh"
 #include "common/Path.hh"
+#include "common/StringTokenizer.hh"
+#include "mgm/acl/Acl.hh"
+#include "mgm/ofs/XrdMgmOfs.hh"
 #include "namespace/Prefetcher.hh"
-#include <unistd.h>
+#include "namespace/utils/Attributes.hh"
 #include <functional>
 #include <queue>
+#include <unistd.h>
 
 EOSMGMNAMESPACE_BEGIN
 
@@ -95,15 +96,30 @@ AclCmd::ProcessRequest() noexcept
 // Get sys.acl and user.acl for a given path
 //------------------------------------------------------------------------------
 void
-AclCmd::GetAcls(eos::FileOrContainerMD& item, std::string& acl, bool sys,
-                bool user)
+AclCmd::GetAcls(eos::FileOrContainerMD& item, std::string& acl, bool sys, bool user,
+                bool merge_space)
 {
   bool header = sys && user;
 
   if (sys) {
     std::string sys_acl;
 
-    if (gOFS->_attr_get(item, "sys.acl", sys_acl)) {
+    bool sys_attr_set = false;
+    if (merge_space) {
+      // _attr_get merges the space ACL's
+      sys_attr_set = gOFS->_attr_get(item, "sys.acl", sys_acl);
+    } else {
+      // if we don't want to merge the space ACL's (e.g. when updating an ACL, we don't
+      // want to write this back) we call getAttribute directly
+      if (item.container) {
+        sys_attr_set =
+            eos::getAttribute(gOFS->eosView, *item.container, "sys.acl", sys_acl);
+      } else if (item.file) {
+        sys_attr_set = eos::getAttribute(gOFS->eosView, *item.file, "sys.acl", sys_acl);
+      }
+    }
+
+    if (sys_attr_set) {
       if (!sys_acl.empty()) {
         if (header) {
           acl += "# sys.acl\n";
@@ -230,7 +246,7 @@ AclCmd::ModifyAcls(const eos::console::AclProto& acl)
         item_wlock.containerLock = eos::MDLocking::writeLock(item.container.get());
       }
 
-      GetAcls(item, old_acls, acl.sys_acl(), acl.user_acl());
+      GetAcls(item, old_acls, acl.sys_acl(), acl.user_acl(), false);
       GenerateRuleMap(old_acls, rule_map);
       // ACL position is 1-indexed as 0 is the default numeric protobuf val
       auto [err, acl_pos] = GetRulePosition(rule_map.size(), acl.position());
