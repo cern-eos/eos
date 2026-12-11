@@ -21,8 +21,17 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.*
  ************************************************************************/
 
-#include "gtest/gtest.h"
+#include "mgm/ofs/XrdMgmOfs.hh"
 #include "mgm/proc/user/AclCmd.hh"
+#include "namespace/ns_quarkdb/ContainerMD.hh"
+#include "namespace/ns_quarkdb/FileMD.hh"
+#include "proto/ConsoleRequest.pb.h"
+#include "gtest/gtest.h"
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <zmq.hpp>
 
 using namespace eos::mgm;
 
@@ -292,3 +301,111 @@ TEST(AclCmd, GetRulePosition)
   // except in case of error
   EXPECT_EQ(AclCmd::GetRulePosition(2,3), std::pair(EINVAL,3UL));
 }
+
+EOSMGMNAMESPACE_BEGIN
+
+//------------------------------------------------------------------------------
+// XrdMgmOfs that can be destroyed in a unit test without a full shutdown
+//------------------------------------------------------------------------------
+class AclTestOfs : public XrdMgmOfs {
+public:
+  explicit AclTestOfs(XrdSysError* error)
+      : XrdMgmOfs(error)
+  {
+  }
+
+  ~AclTestOfs() override
+  {
+    if (mZmqContext) {
+      mZmqContext->close();
+      delete mZmqContext;
+      mZmqContext = nullptr;
+    }
+
+    mDoneOrderlyShutdown = true;
+  }
+};
+
+//------------------------------------------------------------------------------
+// Fixture with a space ACL on the default space. The ACL modify path must read
+// the stored ACL of an entry without the space ACL, or it writes the space ACL
+// into the entry.
+//------------------------------------------------------------------------------
+class AclCmdSpaceAclTest : public ::testing::Test {
+protected:
+  void
+  SetUp() override
+  {
+    // Do not let the XrdMgmOfs constructor set up network services
+    for (const auto* key : {"EOS_MGM_HTTP_PORT", "EOS_MGM_GRPC_PORT", "EOS_MGM_WNC_PORT",
+                            "EOS_MGM_REST_GRPC_PORT"}) {
+      const char* value = getenv(key);
+      mEnvironment.emplace(key, value ? std::optional<std::string>(value) : std::nullopt);
+      setenv(key, "0", 1);
+    }
+
+    mPreviousOfs = gOFS;
+    mOfs = std::make_unique<AclTestOfs>(&mError);
+    gOFS = mOfs.get();
+
+    for (const auto& [key, value] : mEnvironment) {
+      value ? setenv(key.c_str(), value->c_str(), 1) : unsetenv(key.c_str());
+    }
+
+    gOFS->mSpaceAttributes["default"]["sys.acl"] = "<u:1000:rwx";
+  }
+
+  void
+  TearDown() override
+  {
+    mOfs.reset();
+    gOFS = mPreviousOfs;
+  }
+
+  //! Return the sys.acl of item as AclCmd::GetAcls returns it
+  std::string
+  GetSysAcl(eos::FileOrContainerMD& item, bool merge_space)
+  {
+    eos::console::RequestProto req;
+    eos::common::VirtualIdentity vid = eos::common::VirtualIdentity::Root();
+    AclCmd cmd(std::move(req), vid);
+    std::string acl;
+    cmd.GetAcls(item, acl, true, false, merge_space);
+    return acl;
+  }
+
+  XrdSysError mError{nullptr, "acl-cmd-test"};
+  std::unique_ptr<AclTestOfs> mOfs;
+  XrdMgmOfs* mPreviousOfs{nullptr};
+  std::map<std::string, std::optional<std::string>> mEnvironment;
+};
+
+TEST_F(AclCmdSpaceAclTest, ContainerWithAcl)
+{
+  eos::FileOrContainerMD item;
+  item.container = std::make_shared<eos::QuarkContainerMD>();
+  item.container->setAttribute("sys.acl", "u:1001:rx");
+  // Listing shows the effective ACL, with the space ACL
+  ASSERT_EQ("u:1000:rwx,u:1001:rx", GetSysAcl(item, true));
+  // Modify starts from the stored ACL only
+  ASSERT_EQ("u:1001:rx", GetSysAcl(item, false));
+}
+
+TEST_F(AclCmdSpaceAclTest, FileWithAcl)
+{
+  eos::FileOrContainerMD item;
+  item.file = std::make_shared<eos::QuarkFileMD>();
+  item.file->setAttribute("sys.acl", "u:1001:rx");
+  ASSERT_EQ("u:1000:rwx,u:1001:rx", GetSysAcl(item, true));
+  ASSERT_EQ("u:1001:rx", GetSysAcl(item, false));
+}
+
+TEST_F(AclCmdSpaceAclTest, ContainerWithoutAcl)
+{
+  eos::FileOrContainerMD item;
+  item.container = std::make_shared<eos::QuarkContainerMD>();
+  ASSERT_EQ("u:1000:rwx", GetSysAcl(item, true));
+  ASSERT_EQ("", GetSysAcl(item, false));
+}
+
+EOSMGMNAMESPACE_END

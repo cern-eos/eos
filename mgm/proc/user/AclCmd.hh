@@ -117,6 +117,8 @@ get_iterator(C& c, size_t pos)
 //------------------------------------------------------------------------------
 class AclCmd: public IProcCommand
 {
+  friend class AclCmdSpaceAclTest;
+
 public:
   //----------------------------------------------------------------------------
   //! Constructor
@@ -246,9 +248,10 @@ private:
   //! @param acls ACL VALUE
   //! @param sys if true return sys.acls
   //! @param user if true return user.acls
+  //! @param merge_space if true also include space ACLs
   //----------------------------------------------------------------------------
-  void GetAcls(eos::FileOrContainerMD& item, std::string& acls,
-               bool sys = true, bool user = true);
+  void GetAcls(eos::FileOrContainerMD& item, std::string& acls, bool sys = true,
+               bool user = true, bool merge_space = true);
 
   //----------------------------------------------------------------------------
   //! Modify the acls for a path
