@@ -1108,6 +1108,12 @@ FsSpace::FsSpace(const char* name)
     if (GetConfigMember("tracker").empty()) {
       SetConfigMember("tracker", "off");
     }
+
+    // Only to show it in the space status: this also runs while a stored
+    // configuration gets loaded, and must not overwrite the value in it
+    if (GetConfigMember(eos::common::SPACE_FUSEX_OFFICE_VERSIONS).empty()) {
+      SetConfigMember(eos::common::SPACE_FUSEX_OFFICE_VERSIONS, "off", true);
+    }
   }
 }
 

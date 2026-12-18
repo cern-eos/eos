@@ -27,6 +27,7 @@
 
 #include "common/BuildVersion.hh"
 #include "common/CommentLog.hh"
+#include "common/Constants.hh"
 #include "common/Logging.hh"
 #include "common/StringTokenizer.hh"
 #include "mgm/FuseServer/Clients.hh"
@@ -1167,6 +1168,18 @@ void
 FuseServer::Clients::ApplyConfig(eos::mgm::FsView* fsview)
 {
   using eos::common::StringTokenizer;
+  // Not part of the fusex key, which an older MGM reads as well
+  bool office_versions = false;
+  {
+    eos::common::RWMutexReadLock lock(fsview->ViewMutex);
+    auto it_space = fsview->mSpaceView.find("default");
+
+    if ((it_space != fsview->mSpaceView.end()) && it_space->second) {
+      office_versions = (it_space->second->GetConfigMember(
+                             eos::common::SPACE_FUSEX_OFFICE_VERSIONS) == "on");
+    }
+  }
+  SetOfficeVersions(office_versions);
   // Parse config of the form: key1=val1 key2=val2 etc.
   std::string config = fsview->GetGlobalConfig(sFusexKey);
 

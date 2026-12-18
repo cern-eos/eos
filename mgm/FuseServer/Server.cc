@@ -26,6 +26,7 @@
 #include "common/LayoutId.hh"
 #include "common/Logging.hh"
 #include "common/Path.hh"
+#include "mgm/FuseServer/OfficeSave.hh"
 #include "mgm/acl/Acl.hh"
 #include "mgm/auth/AccessChecker.hh"
 #include "mgm/geotreeengine/GeoTreeEngine.hh"
@@ -2257,6 +2258,9 @@ Server::OpSetFile(const std::string& id,
 
           // store the current filename
           std::string removed_name = fmd->getName();
+          // Office saves, see OfficeSave.hh
+          const auto office = OfficeSave::ForMove(*cpcmd, *fmd);
+
           // before moving a file in the hierarchy, we first create necessary version on the target in case this
           // overwrites an existing file and then we do the hierarchy change
           ofmd = pcmd->findFile(md.name());
@@ -2330,6 +2334,7 @@ Server::OpSetFile(const std::string& id,
               throw_mdexception(ENOENT, "No such file : " << removed_name);
             }
 
+            office.Mark(*fmd);
             fmd->setName(md.name());
             // add file to new directory
             pcmd->addFile(fmd.get());
@@ -2350,16 +2355,21 @@ Server::OpSetFile(const std::string& id,
                                   oldname, nullptr, nullptr, std::string(), std::string(), std::string(), __FILE__, __LINE__, VERSION);
           }
 
-          if (hasVersion) {
+          if (!office.VersionsToMove().empty()) {
+            const std::string old_vdir =
+                eos::common::Path(
+                    (std::string(oPath.GetParentPath()) + "/" + office.VersionsToMove())
+                        .c_str())
+                    .GetVersionDirectory();
             eos::common::Path nPath(gOFS->eosView->getUri(fmd.get()).c_str());
             XrdOucErrInfo error;
 
-            if (gOFS->_rename(oPath.GetVersionDirectory(), nPath.GetVersionDirectory(),
-                              error, vid, "", "", false, false, false)) {
-              eos_err("msg=\"failed to rename version directory\" oldpath='%s' newpath='%s'",
-                      oPath.GetVersionDirectory(), nPath.GetVersionDirectory());
+            if (gOFS->_rename(old_vdir.c_str(), nPath.GetVersionDirectory(), error, vid,
+                              "", "", false, false, false)) {
+              eos_err(
+                  "msg=\"failed to rename version directory\" oldpath='%s' newpath='%s'",
+                  old_vdir.c_str(), nPath.GetVersionDirectory());
             }
-
           }
         } else {
           if (fmd->getName() != md.name()) {
@@ -2386,7 +2396,21 @@ Server::OpSetFile(const std::string& id,
               eos_debug("v=%s version=%d exists=%d", vdir.c_str(), hasVersion, ofmd ? 1 : 0);
             }
 
-            if (ofmd) {
+            // Office saves, see OfficeSave.hh
+            const auto office = OfficeSave::ForRename(*pcmd, *fmd, md.name(), ofmd.get(),
+                                                      attrmap, Client().OfficeVersions());
+
+            if (office.KeepsTarget()) {
+              XrdOucErrInfo error;
+
+              if (gOFS->VersionBackup(ofmd->getId(), office.Document(),
+                                      office.MaxVersions(), 0, error)) {
+                // Both files stay as they are
+                throw_mdexception(
+                    error.getErrInfo() ? error.getErrInfo() : EIO,
+                    "Cannot keep the replaced document as a version : " << md.name());
+              }
+            } else if (ofmd) {
               // the target might exist, so we remove it
               if (EOS_LOGS_DEBUG) {
                 eos_debug("removing previous file in update %s", md.name().c_str());
@@ -2593,19 +2617,33 @@ Server::OpSetFile(const std::string& id,
                 throw_mdexception(ENOENT, "No such file : " << oldname);
               }
 
+              // Stored together with the new name by renameFile
+              office.Mark(*fmd);
+
+              if (office.BecomesBackup()) {
+                eos_info("msg=\"backup of an office save, keep the versions\" "
+                         "fxid=%08llx document=\"%s\" backup=\"%s\"",
+                         (unsigned long long)fid, oldname.c_str(), md.name().c_str());
+              }
+
               gOFS->eosView->renameFile(fmd.get(), md.name());
             }
 
-            if (hasVersion) {
+            if (!office.VersionsToMove().empty()) {
+              const std::string old_vdir =
+                  eos::common::Path(
+                      (std::string(oPath.GetParentPath()) + "/" + office.VersionsToMove())
+                          .c_str())
+                      .GetVersionDirectory();
               eos::common::Path nPath(gOFS->eosView->getUri(fmd.get()).c_str());
               XrdOucErrInfo error;
 
-              if (gOFS->_rename(oPath.GetVersionDirectory(), nPath.GetVersionDirectory(),
-                                error, vid, "", "", false, false, false)) {
-                eos_err("msg=\"failed to rename version directory\" oldpath='%s' newpath='%s'\n",
-                        oPath.GetVersionDirectory(), nPath.GetVersionDirectory());
+              if (gOFS->_rename(old_vdir.c_str(), nPath.GetVersionDirectory(), error, vid,
+                                "", "", false, false, false)) {
+                eos_err("msg=\"failed to rename version directory\" oldpath='%s' "
+                        "newpath='%s'\n",
+                        old_vdir.c_str(), nPath.GetVersionDirectory());
               }
-
             }
           }
         }
@@ -3838,6 +3876,14 @@ Server::OpDeleteFile(const std::string& id,
     // recycle bin - not for hardlinked files or hardlinks!
     bool recycle = (version_cleanup || attrmap.count(Recycle::gRecyclingAttribute)) &&
                    (!fmd->hasAttribute(k_mdino)) && (!fmd->hasAttribute(k_nlink));
+    // The backup of an Office save becomes a version of its document, see
+    // OfficeSave.hh
+    const auto office = OfficeSave::ForDelete(*pcmd, *fmd, [&pcmd]() {
+      eos::IContainerMD::XAttrMap all_attrs;
+      gOFS->listAttributes(gOFS->eosView, &(*pcmd), all_attrs, false);
+      return all_attrs;
+    });
+
     std::string filePath;
     eos::audit::Stat beforeStat;
 
@@ -3928,8 +3974,43 @@ Server::OpDeleteFile(const std::string& id,
 
     pcmd->setMTime(mtime);
     eos_info("ino=%lx msg=\"delete-file\"", (long) md.md_ino());
+    bool versioned = false;
 
-    if (recycle) {
+    if (office.KeepsFile()) {
+      // It takes the MD locks itself
+      md_locks.reset();
+      XrdOucErrInfo error;
+      versioned =
+          (gOFS->VersionBackup(fmd->getId(), office.Document(), office.MaxVersions(),
+                               office.CopyCtime(), error) == SFS_OK);
+
+      if (!versioned) {
+        // The only copy of the previous contents: recycle bin, or keep it
+        const bool to_recycle_bin = attrmap.count(Recycle::gRecyclingAttribute) &&
+                                    !no_recyclebin && gOFS->mRecycler->IsEnabled();
+        eos_err("msg=\"failed to make the backup of an office save a version\" "
+                "ino=%lx document=\"%s\" backup=\"%s\" recycle=%d emsg=\"%s\"",
+                (long)md.md_ino(), office.Document().c_str(), md.name().c_str(),
+                to_recycle_bin, error.getErrText());
+
+        if (!to_recycle_bin) {
+          throw_mdexception(error.getErrInfo() ? error.getErrInfo() : EIO,
+                            "Cannot keep the file as a version : " << md.name());
+        }
+
+        md_locks =
+            std::make_unique<eos::MDLocking::BulkMDWriteLock::Locks>(md_locker.lockAll());
+
+        if (Changed(fmd.get(), pcmd->getId(), md.name())) {
+          throw_mdexception(ENOENT, "No such file : " << md.name());
+        }
+      }
+    }
+
+    if (versioned) {
+      eos_info("ino=%lx msg=\"deleted file is now a version\" document=\"%s\"",
+               (long)md.md_ino(), office.Document().c_str());
+    } else if (recycle) {
       // translate to a path name and call the complex deletion function
       // this is vulnerable to a hard to trigger race conditions
       gOFS->WriteRecycleRecord(fmd);

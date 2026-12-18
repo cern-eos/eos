@@ -269,6 +269,12 @@ std::string MakeSpaceHelp()
       << "space config <space-name> space.cache.high_watermark=<0-100>          : cache "
          "used-capacity high watermark percent [ default=85 ]\n"
       << std::endl
+      << "FUSE specific parameters:\n"
+      << "space config default " << eos::common::SPACE_FUSEX_OFFICE_VERSIONS
+      << "=on|off                       : keep the file versions when Microsoft Office "
+         "saves a document over FUSE, in directories with sys.versioning [ default=off "
+         "]\n"
+      << std::endl
       << "TAPE REST API specific parameters:\n"
       << "space config default " << eos::mgm::rest::TAPE_REST_API_SWITCH_ON_OFF
       << "=on|off                         : enable/disable the tape REST API handler [ "

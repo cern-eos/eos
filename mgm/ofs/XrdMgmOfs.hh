@@ -1359,13 +1359,33 @@ public:
   int _createVersionDirectory(const std::string& vdir, XrdOucErrInfo& error,
                               eos::common::VirtualIdentity& fidvid);
 
+  //----------------------------------------------------------------------------
+  //! Make a file that a Microsoft Office save replaces a version of its
+  //! document. The file moves, no data is copied. Done as root: the caller has
+  //! checked that the client may delete or replace the file.
+  //!
+  //! @param fid id of the file, it stays in its directory until it is a version
+  //! @param document name of the document in that directory. It is the file itself
+  //!        or, for the backup of a save, the name that it had before.
+  //! @param max_versions number of versions to keep, at least 1
+  //! @param copy_ctime ctime of the document before it became the backup, 0 if it
+  //!        is none. The eosxd option hack-ms-office-file-save names its copy of
+  //!        the document after it, this version replaces that copy.
+  //! @param error error object
+  //!
+  //! @return SFS_OK if the file is a version, otherwise SFS_ERROR
+  //!
+  //! @note It takes the MD locks itself, the caller must hold none
+  //----------------------------------------------------------------------------
+  int VersionBackup(eos::common::FileId::fileid_t fid, const std::string& document,
+                    int max_versions, time_t copy_ctime, XrdOucErrInfo& error);
+
   // ---------------------------------------------------------------------------
-  // purge versioned files to max_versions
+  // purge versioned files to max_versions, but never the version named keep
   // ---------------------------------------------------------------------------
 
-  int PurgeVersion(const char* versiondir,
-                   XrdOucErrInfo& error,
-                   int max_versions);
+  int PurgeVersion(const char* versiondir, XrdOucErrInfo& error, int max_versions,
+                   const std::string& keep = "");
 
   //----------------------------------------------------------------------------
   //! Send query (XrdFileSystem::Query) to the given endpoint and collect the

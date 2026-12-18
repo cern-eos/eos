@@ -19,6 +19,20 @@ It is enabled per-mount via `hack-ms-office-file-save` in the eosxd JSON
 config and per-directory via the `sys.versioning` extended attribute. It
 is mutually exclusive with `tmp-fake-rename`.
 
+**The MGM can do this without the hack.** With
+`eos space config default fusex.officeversions=on` the MGM itself keeps the
+versions of a document at an Office save, for every eosxd version, without a
+copy and without waiting for one. The hack and the switch work together. Change
+them in this order:
+
+1. Upgrade all MGMs that the mounts use, including the standby ones.
+2. Set `fusex.officeversions=on`.
+3. Set `hack-ms-office-file-save` to 0 and remount, when convenient.
+
+To go back, enable the hack on the mounts first, then switch
+`fusex.officeversions` off. With both off, each Office save deletes all versions
+of the document.
+
 ## The problem: how MS Office saves a file
 
 As soon as a user *opens* a document `v1.docx` in Office, an owner-lock

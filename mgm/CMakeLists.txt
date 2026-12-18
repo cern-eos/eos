@@ -255,6 +255,7 @@ add_library(
   FuseServer/Locks.cc FuseServer/Locks.hh
   FuseServer/Caps.cc FuseServer/Caps.hh
   FuseServer/Flush.cc FuseServer/Flush.hh
+  FuseServer/OfficeSave.cc FuseServer/OfficeSave.hh
   fuse-locks/LockTracker.cc   fuse-locks/LockTracker.hh
   imaster/IMaster.cc                  imaster/IMaster.hh
   qdbmaster/QdbMaster.cc

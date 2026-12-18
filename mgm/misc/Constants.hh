@@ -36,6 +36,20 @@ static const std::string EOS_INJECTION = "eos.injection";
 
 static const std::string SYS_HARD_LINK = "sys.eos.mdino";
 static const std::string SYS_NUM_LINK = "sys.eos.nlink";
+// Set by the MGM on the backup of an Office save over FUSE, see
+// FuseServer/OfficeSave.hh. The MGM acts on it: only root may change it.
+// Value: <parent id>/<ctime>/<backup name>/<document name>, for example
+// "1234/1765960000/bbbb.tmp/doc.docx":
+//   parent id     - id of the directory of the backup
+//   ctime         - ctime in seconds of the document before it became the
+//                   backup: the time in the name of the copy that the eosxd
+//                   option hack-ms-office-file-save makes of it, see
+//                   XrdMgmOfs::VersionBackup
+//   backup name   - name of the backup
+//   document name - name of the document, whose version directory gets the
+//                   backup when it is deleted
+// It only counts while the file has the backup name in that directory.
+static const std::string SYS_FUSEX_OFFICE_BACKUP = "sys.fusex.office.backup";
 static const std::string SYS_OWNER_AUTH = "sys.owner.auth";
 static const std::string SYS_VERSIONING = "sys.versioning";
 static const std::string SYS_ALTCHECKSUMS = "sys.altxs";

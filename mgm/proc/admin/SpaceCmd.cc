@@ -45,6 +45,7 @@
 #include "mgm/tgc/Constants.hh"
 #include "mgm/tracker/ReplicationTracker.hh"
 #include "mgm/wfe/WFE.hh"
+#include "mgm/zmq/ZMQ.hh"
 #include "namespace/interface/IContainerMDSvc.hh"
 #include "namespace/interface/IFsView.hh"
 #include "namespace/interface/IView.hh"
@@ -637,6 +638,11 @@ void SpaceCmd::ConfigSubcmd(const eos::console::SpaceProto_ConfigProto& config,
     TapeRestApiStageSubcmd(space_name, value, space, ret_c, std_out, std_err);
   }
 
+  if ((key == eos::common::SPACE_FUSEX_OFFICE_VERSIONS) && !config.remove()) {
+    applied = true;
+    FusexOfficeVersionsSubcmd(space_name, value, space, ret_c, std_out, std_err);
+  }
+
   // the encryption key is also accepted without the 'space.' prefix
   if (key == eos::common::SPACE_ENCRYPTION_KEY_NAME) {
     key.insert(0, "space.");
@@ -655,6 +661,12 @@ void SpaceCmd::ConfigSubcmd(const eos::console::SpaceProto_ConfigProto& config,
 
         if (key == eos::common::SPACE_ENCRYPTION_KEY_NAME) {
           msg += ENCRYPTION_KEY_REMOVED_WARNING;
+        }
+
+        // Without a value the switch is off
+        if ((key == eos::common::SPACE_FUSEX_OFFICE_VERSIONS) &&
+            (space_name == "default")) {
+          gOFS->zMQ->gFuseServer.Client().SetOfficeVersions(false);
         }
 
         std_out.str(msg);
@@ -970,7 +982,8 @@ void SpaceCmd::ConfigSubcmd(const eos::console::SpaceProto_ConfigProto& config,
           (key.substr(0, 9) == std::string("attr.sys.")) ||
           (key == eos::mgm::rest::TAPE_REST_API_SWITCH_ON_OFF) ||
           (key == eos::mgm::rest::TAPE_REST_API_STAGE_SWITCH_ON_OFF) ||
-          (key == "groupsize") || (key == "groupmod") || (key == "quota") ||
+          (key == eos::common::SPACE_FUSEX_OFFICE_VERSIONS) || (key == "groupsize") ||
+          (key == "groupmod") || (key == "quota") ||
           (key == eos::common::SPACE_ACCOUNT_READS)) {
         if ((key == "balancer") || (key == "tracker") || (key == "inspector") ||
             (key == "lru") || (key == "groupbalancer") || (key == "geobalancer") ||
@@ -1128,6 +1141,9 @@ void SpaceCmd::ConfigSubcmd(const eos::console::SpaceProto_ConfigProto& config,
         } else if (key == eos::mgm::rest::TAPE_REST_API_STAGE_SWITCH_ON_OFF) {
           applied = true;
           TapeRestApiStageSubcmd(space_name, value, space, ret_c, std_out, std_err);
+        } else if (key == eos::common::SPACE_FUSEX_OFFICE_VERSIONS) {
+          applied = true;
+          FusexOfficeVersionsSubcmd(space_name, value, space, ret_c, std_out, std_err);
         } else if (key == "groupsize" || key == "groupmod") {
           applied = true;
           if (value.empty() || !std::all_of(value.begin(), value.end(), ::isdigit)) {
@@ -1732,6 +1748,32 @@ SpaceCmd::GroupDrainerSubCmd(const eos::console::SpaceProto_GroupDrainerProto&
   }
 
   reply.set_retc(0);
+}
+
+//----------------------------------------------------------------------------
+// Switch the protection of the file versions at a Microsoft Office save
+//----------------------------------------------------------------------------
+void
+SpaceCmd::FusexOfficeVersionsSubcmd(const std::string& space_name,
+                                    const std::string& value, FsSpace* space, int& ret_c,
+                                    std::ostringstream& std_out,
+                                    std::ostringstream& std_err)
+{
+  if ((value != "on") && (value != "off")) {
+    ret_c = EINVAL;
+    std_err.str("error: value has to be either on or off");
+  } else if (space_name != "default") {
+    ret_c = EINVAL;
+    std_err.str(std::string("error: ") + eos::common::SPACE_FUSEX_OFFICE_VERSIONS +
+                " can only be set on the default space");
+  } else if (!space->SetConfigMember(eos::common::SPACE_FUSEX_OFFICE_VERSIONS, value)) {
+    ret_c = EIO;
+    std_err.str("error: cannot set space config value");
+  } else {
+    gOFS->zMQ->gFuseServer.Client().SetOfficeVersions(value == "on");
+    std_out.str(std::string("success: setting ") +
+                eos::common::SPACE_FUSEX_OFFICE_VERSIONS + "=" + value);
+  }
 }
 
 //----------------------------------------------------------------------------

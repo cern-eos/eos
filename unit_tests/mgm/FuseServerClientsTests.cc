@@ -20,11 +20,13 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.*
  ************************************************************************/
 
+#include "common/InstanceName.hh"
 #include "mgm/FuseServer/Clients.hh"
 #include "mgm/fsview/FsView.hh"
 #include "gtest/gtest.h"
 #include <atomic>
 #include <map>
+#include <memory>
 #include <thread>
 
 using namespace eos::mgm::FuseServer;
@@ -229,4 +231,119 @@ TEST_F(ClientsTest, ConsolidatedKeyTakesPrecedenceOverLegacyFallback)
   ASSERT_EQ(6, clients.QuotaCheckInterval());
   ASSERT_EQ(9, clients.BroadCastMaxAudience());
   ASSERT_EQ("xyz", clients.BroadCastAudienceSuppressMatch());
+}
+
+// A default space with its own configuration. The name "spare" makes a space
+// without balancer threads.
+class MockDefaultSpace : public eos::mgm::FsSpace {
+public:
+  std::map<std::string, std::string> kvdict;
+  MockDefaultSpace()
+      : FsSpace("spare")
+  {
+  }
+  std::string
+  GetConfigMember(std::string key) const override
+  {
+    auto it = kvdict.find(key);
+    return (it == kvdict.end()) ? "" : it->second;
+  }
+};
+
+class OfficeVersionsTest : public ClientsTest {
+protected:
+  void
+  SetUp() override
+  {
+    if (!eos::common::InstanceName::empty()) {
+      mPreviousInstance = eos::common::InstanceName::get();
+    }
+
+    eos::common::InstanceName::clear();
+    eos::common::InstanceName::set("officeversions-test");
+    mPreviousDisableDefaults = eos::mgm::FsSpace::gDisableDefaults.exchange(true);
+    mSpace = std::make_unique<MockDefaultSpace>();
+    mFsView.mSpaceView["default"] = mSpace.get();
+  }
+
+  void
+  TearDown() override
+  {
+    mFsView.mSpaceView.clear();
+    mSpace.reset();
+    eos::mgm::FsSpace::gDisableDefaults = mPreviousDisableDefaults;
+    eos::common::InstanceName::clear();
+
+    if (!mPreviousInstance.empty()) {
+      eos::common::InstanceName::set(mPreviousInstance);
+    }
+  }
+
+  MockClientsFsView mFsView;
+  std::unique_ptr<MockDefaultSpace> mSpace;
+  std::string mPreviousInstance;
+  bool mPreviousDisableDefaults = false;
+};
+
+TEST_F(OfficeVersionsTest, OffUntilSet)
+{
+  EXPECT_FALSE(clients.OfficeVersions());
+  clients.SetOfficeVersions(true);
+  EXPECT_TRUE(clients.OfficeVersions());
+  clients.SetOfficeVersions(false);
+  EXPECT_FALSE(clients.OfficeVersions());
+}
+
+TEST_F(OfficeVersionsTest, ApplyConfigTakesTheValueOfTheDefaultSpace)
+{
+  // With the consolidated fusex key, as on an instance in production
+  mFsView.kvdict[Clients::sFusexKey] = "hbi=12 qti=45 bca=3 bca_match=abc";
+  mSpace->kvdict["fusex.officeversions"] = "on";
+  clients.ApplyConfig(&mFsView);
+  EXPECT_TRUE(clients.OfficeVersions());
+  EXPECT_EQ(12, clients.HeartbeatInterval());
+  mSpace->kvdict["fusex.officeversions"] = "off";
+  clients.ApplyConfig(&mFsView);
+  EXPECT_FALSE(clients.OfficeVersions());
+}
+
+TEST_F(OfficeVersionsTest, ApplyConfigWithoutTheFusexKey)
+{
+  mSpace->kvdict["fusex.officeversions"] = "on";
+  clients.ApplyConfig(&mFsView);
+  EXPECT_TRUE(clients.OfficeVersions());
+}
+
+TEST_F(OfficeVersionsTest, ApplyConfigWithoutTheSwitchTurnsItOff)
+{
+  // The configuration that gets loaded decides, not the one before it
+  mFsView.kvdict[Clients::sFusexKey] = "hbi=12 qti=45 bca=3 bca_match=abc";
+  clients.SetOfficeVersions(true);
+  ASSERT_TRUE(clients.OfficeVersions());
+  clients.ApplyConfig(&mFsView);
+  EXPECT_FALSE(clients.OfficeVersions());
+}
+
+TEST_F(OfficeVersionsTest, ApplyConfigTakesOnlyOn)
+{
+  mFsView.kvdict[Clients::sFusexKey] = "hbi=12 qti=45 bca=3 bca_match=abc";
+  mSpace->kvdict["fusex.officeversions"] = "on";
+  clients.ApplyConfig(&mFsView);
+  ASSERT_TRUE(clients.OfficeVersions());
+
+  for (const std::string value : {"", "1", "true", "ON "}) {
+    mSpace->kvdict["fusex.officeversions"] = value;
+    clients.ApplyConfig(&mFsView);
+    EXPECT_FALSE(clients.OfficeVersions()) << "'" << value << "'";
+  }
+}
+
+TEST_F(OfficeVersionsTest, TheFusexKeyDoesNotHaveTheSwitch)
+{
+  // An older MGM reads this key too
+  clients.SetOfficeVersions(true);
+  ASSERT_TRUE(clients.OfficeVersions());
+  ASSERT_TRUE(clients.StoreConfig(&mFsView));
+  EXPECT_EQ("hbi=10 qti=10 bca=0 bca_match=",
+            mFsView.GetGlobalConfig(Clients::sFusexKey));
 }

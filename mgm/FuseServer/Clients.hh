@@ -23,6 +23,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <map>
 #include <mutex>
 #include <thread>
@@ -288,6 +289,20 @@ public:
   // set max audience client match to be suppressed
   void SetBroadCastAudienceSuppressMatch(const std::string& match);
 
+  // keep the versions of a document at a Microsoft Office save, for all clients
+  void
+  SetOfficeVersions(bool on)
+  {
+    mOfficeVersions = on;
+  }
+
+  // check if a Microsoft Office save keeps the versions of the document
+  bool
+  OfficeVersions() const
+  {
+    return mOfficeVersions;
+  }
+
   //----------------------------------------------------------------------------
   //! Apply a single configuration option to the fusex client mechanism
   //!
@@ -343,6 +358,9 @@ private:
 
   // guards mMaxBroadCastAudience and mMaxbroadCastAudienceMatch
   mutable std::mutex mBcastCfgMutex;
+
+  // switch SPACE_FUSEX_OFFICE_VERSIONS of the default space
+  std::atomic<bool> mOfficeVersions{false};
 
   std::atomic<bool> terminate_;
 };

@@ -400,6 +400,12 @@ XrdMgmOfs::_attr_set(eos::FileOrContainerMD& item, std::string_view key,
                      eos::common::VirtualIdentity& vid,
                      eos::mgm::FusexCastBatch& fuse_batch)
 {
+  // The owner of a file may not tell the MGM which file it is a backup of
+  if (vid.uid && (key == SYS_FUSEX_OFFICE_BACKUP)) {
+    errno = EPERM;
+    return false;
+  }
+
   eos::IContainerMD::XAttrMap attr_map;
   bool has_attribute = false;
   uid_t cuid;
@@ -513,6 +519,12 @@ XrdMgmOfs::_attr_rem(const char* path, XrdOucErrInfo& error,
   }
 
   const std::string skey = key;
+
+  if (vid.uid && (skey == SYS_FUSEX_OFFICE_BACKUP)) {
+    errno = EPERM;
+    return Emsg(epname, error, errno, "remove attribute", path);
+  }
+
   eos::Prefetcher::prefetchItemAndWait(gOFS->eosView, path);
 
   try {

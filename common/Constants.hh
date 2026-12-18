@@ -181,6 +181,9 @@ static constexpr gid_t ADM_GID = 4;
 //! Default-space switch for per-file read and update byte accounting.
 //! Accepted values are 1, true, 0 and false. Unset means disabled.
 static constexpr auto SPACE_ACCOUNT_READS = "account.reads";
+//! Default-space switch for the whole instance: a Microsoft Office save over
+//! FUSE keeps the versions of the document. Accepted values are on and off.
+static constexpr auto SPACE_FUSEX_OFFICE_VERSIONS = "fusex.officeversions";
 //! Backend space config: name of the linked read-through cache space
 static constexpr auto SPACE_CACHE_SPACE_NAME = "cachespace";
 //! Cache space config: low watermark (used-bytes percent, 0-100)

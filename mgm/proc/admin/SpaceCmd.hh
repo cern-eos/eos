@@ -66,6 +66,21 @@ private:
                               std::ostringstream& std_err);
 
   //----------------------------------------------------------------------------
+  //! Switch the protection of the file versions at a Microsoft Office save over
+  //! FUSE, for the whole instance
+  //!
+  //! @param space_name name of the space, only the default one is accepted
+  //! @param value on or off
+  //! @param space space object
+  //! @param ret_c return variable for the return code
+  //! @param std_out output stream
+  //! @param std_err error stream
+  //----------------------------------------------------------------------------
+  void FusexOfficeVersionsSubcmd(const std::string& space_name, const std::string& value,
+                                 FsSpace* space, int& ret_c, std::ostringstream& std_out,
+                                 std::ostringstream& std_err);
+
+  //----------------------------------------------------------------------------
   //! Execute ls subcommand
   //!
   //! @param ls ls subcommand proto object

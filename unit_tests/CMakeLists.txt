@@ -94,6 +94,7 @@ set(MGM_UT_SRCS
   mgm/GrpcStreamReplyTests.cc
   mgm/FusexCastBatchTests.cc
   mgm/FuseServerClientsTests.cc
+  mgm/OfficeSaveTests.cc
   mgm/CapsTests.cc
   mgm/CommitHelperTests.cc
   mgm/QuarkDBConfigTests.cc

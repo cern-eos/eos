@@ -278,10 +278,183 @@ XrdMgmOfs::Version(eos::common::FileId::fileid_t fid, XrdOucErrInfo& error,
 
 /*----------------------------------------------------------------------------*/
 /*
+ * @brief make a file that a Microsoft Office save replaces a version
+ *
+ * @param fid id of the file
+ * @param document name of the document in the directory of the file
+ * @param max_versions the maximum number of versions to keep, at least 1
+ * @param copy_ctime ctime in the name of the copy that the eosxd option
+ *        hack-ms-office-file-save makes of the same contents, 0 if there is none
+ * @param error object
+ * @return SFS_OK if the file is a version otherwise SFS_ERROR
+ *
+ * Once the file is a version it returns SFS_OK, also if the clean up after it
+ * fails: the caller must not fall back to another way to keep the file.
+ */
+/*----------------------------------------------------------------------------*/
+int
+XrdMgmOfs::VersionBackup(eos::common::FileId::fileid_t fid, const std::string& document,
+                         int max_versions, time_t copy_ctime, XrdOucErrInfo& error)
+{
+  static const char* epname = "versionbackup";
+  EXEC_TIMING_BEGIN("Versioning");
+  eos::common::VirtualIdentity rootvid = eos::common::VirtualIdentity::Root();
+  eos::common::VirtualIdentity fidvid = rootvid;
+  const std::string vdir_name = EOS_COMMON_PATH_VERSION_FILE_PREFIX + document;
+  std::string path = document;
+  std::string vdir;
+  std::string vname;
+  errno = 0;
+
+  // PurgeVersion takes 0 for "remove all versions"
+  if (max_versions < 1) {
+    errno = EINVAL;
+    return Emsg(epname, error, errno, "version file - invalid number of versions",
+                path.c_str());
+  }
+
+  const auto version_name = [fid](time_t ctime) {
+    char name[64];
+    snprintf(name, sizeof(name), "%llu.%08llx", (unsigned long long)ctime,
+             (unsigned long long)fid);
+    return std::string(name);
+  };
+
+  try {
+    std::shared_ptr<eos::IFileMD> fmd = gOFS->eosFileService->getFileMD(fid);
+    std::shared_ptr<eos::IContainerMD> pcmd =
+        gOFS->eosDirectoryService->getContainerMD(fmd->getContainerId());
+    path = gOFS->eosView->getUri(fmd.get());
+    vdir = gOFS->eosView->getUri(pcmd.get());
+
+    if (vdir.empty() || (vdir.back() != '/')) {
+      vdir += '/';
+    }
+
+    vdir += vdir_name;
+    eos::IFileMD::ctime_t ctime;
+    {
+      eos::MDLocking::FileReadLock fmd_lock(fmd.get());
+      fidvid.uid = fmd->getCUid();
+      fidvid.gid = fmd->getCGid();
+      fmd->getCTime(ctime);
+    }
+    fidvid.allowed_gids.insert(fidvid.gid);
+    gOFS->MgmStats.Add("Versioning", fidvid.uid, fidvid.gid, 1);
+
+    // The paths below would follow a link with the name of the version directory
+    if (pcmd->findFile(vdir_name)) {
+      errno = ENOTDIR;
+      return Emsg(epname, error, errno, "version file - not a version directory",
+                  vdir.c_str());
+    }
+
+    std::shared_ptr<eos::IContainerMD> vcmd = pcmd->findContainer(vdir_name);
+
+    if (!vcmd) {
+      if (_createVersionDirectory(vdir, error, fidvid)) {
+        return SFS_ERROR;
+      }
+
+      vcmd = pcmd->findContainer(vdir_name);
+
+      if (!vcmd) {
+        errno = ENOENT;
+        return Emsg(epname, error, errno, "version file - no version directory",
+                    vdir.c_str());
+      }
+    }
+
+    // Never the name of the copy, also if there is none: a late copy would
+    // overwrite the version
+    for (time_t t = ctime.tv_sec; vname.empty() && (t < ctime.tv_sec + 100); ++t) {
+      const std::string name = version_name(t);
+
+      if ((!copy_ctime || (t != copy_ctime)) && !vcmd->findFile(name) &&
+          !vcmd->findContainer(name)) {
+        vname = name;
+      }
+    }
+
+    if (vname.empty()) {
+      errno = EEXIST;
+      return Emsg(epname, error, errno, "version file - no free version name",
+                  vdir.c_str());
+    }
+
+    const std::string vpath = vdir + "/" + vname;
+
+    if (gOFS->_rename(path.c_str(), vpath.c_str(), error, rootvid, 0, 0, false, false,
+                      false, false)) {
+      return Emsg(epname, error, errno, "version file", path.c_str());
+    }
+
+    {
+      eos::MDLocking::FileWriteLock fmd_lock(fmd.get());
+
+      // The rename works with paths: a parallel client can have moved this file
+      // before it
+      if (fmd->isDeleted() || (fmd->getContainerId() != vcmd->getId()) ||
+          (fmd->getName() != vname)) {
+        errno = ENOENT;
+        return Emsg(epname, error, errno, "version file - moved or removed",
+                    path.c_str());
+      }
+
+      // The marker does not count for this name anyway
+      if (fmd->hasAttribute(SYS_FUSEX_OFFICE_BACKUP)) {
+        try {
+          fmd->removeAttribute(SYS_FUSEX_OFFICE_BACKUP);
+          gOFS->eosView->updateFileStore(fmd.get());
+        } catch (eos::MDException& e) {
+          eos_err("msg=\"failed to remove the backup marker\" path=\"%s\" emsg=\"%s\"",
+                  vpath.c_str(), e.getMessage().str().c_str());
+        }
+      }
+    }
+
+    eos_info("msg=\"new version created from a replaced file\" previous-path=\"%s\" "
+             "version-path=\"%s\"",
+             path.c_str(), vpath.c_str());
+  } catch (eos::MDException& e) {
+    errno = e.getErrno();
+    eos_err("msg=\"failed to version a replaced file\" path=\"%s\" ec=%d emsg=\"%s\"",
+            path.c_str(), e.getErrno(), e.getMessage().str().c_str());
+    return Emsg(epname, error, errno, "version file", path.c_str());
+  }
+
+  // The file is safe from here on
+  XrdOucErrInfo cleanup_error;
+
+  if (copy_ctime) {
+    const std::string copy = vdir + "/" + version_name(copy_ctime);
+    XrdSfsFileExistence exists = XrdSfsFileExistNo;
+
+    if (!gOFS->_exists(copy.c_str(), exists, cleanup_error, rootvid, 0) &&
+        (exists == XrdSfsFileExistIsFile) &&
+        gOFS->_rem(copy.c_str(), cleanup_error, rootvid, 0, false, true, true, true,
+                   false)) {
+      eos_err("msg=\"failed to remove the copy of a version\" path=\"%s\"", copy.c_str());
+    }
+  }
+
+  if (gOFS->PurgeVersion(vdir.c_str(), cleanup_error, max_versions, vname)) {
+    eos_err("msg=\"failed to purge versions\" path=\"%s\"", vdir.c_str());
+  }
+
+  EXEC_TIMING_END("Versioning");
+  errno = 0;
+  return SFS_OK;
+}
+
+/*----------------------------------------------------------------------------*/
+/*
  * @brief purge oldest versions exceeding max_versions
  *
  * @param versiondir directory where versions live
  * @param max_versions maximum number of versions to keep
+ * @param keep name of a version that is not purged, also if it exceeds
+ *        max_versions, empty if there is none
  *
  * @return SFS_OK if success otherwise SFS_ERROR and might set errno
  *
@@ -295,9 +468,8 @@ XrdMgmOfs::Version(eos::common::FileId::fileid_t fid, XrdOucErrInfo& error,
  */
 /*----------------------------------------------------------------------------*/
 int
-XrdMgmOfs::PurgeVersion(const char* versiondir,
-                        XrdOucErrInfo& error,
-                        int max_versions)
+XrdMgmOfs::PurgeVersion(const char* versiondir, XrdOucErrInfo& error, int max_versions,
+                        const std::string& keep)
 {
   eos::common::VirtualIdentity rootvid = eos::common::VirtualIdentity::Root();
   eos_info("version-dir=%s max-versions=%d", versiondir, max_versions);
@@ -412,7 +584,7 @@ XrdMgmOfs::PurgeVersion(const char* versiondir,
     // if we have more versions than defined, clean the ones, which can be cleaned
     if ((int) versions.size() > max_versions) {
       for (size_t i = 0; i <= (versions.size() - max_versions); ++i) {
-        if (keep_set.count(versions[i])) {
+        if (keep_set.count(versions[i]) || (versions[i] == keep)) {
           continue;
         }
 

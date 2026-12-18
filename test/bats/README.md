@@ -95,8 +95,9 @@ eos-bats-test instance /eos/dev --filter-tags '!fusex'   # all but one
 `setup_suite` runs the old "prep" category for each selection. It also applies the
 settings `EOS_SCHEDULER_TYPE` and `EOS_TEST_QUOTA` (CI sets `EOS_TEST_QUOTA=on`),
 and the end of the suite undoes them. The fuse
-categories mount `eosxd` on `/eos` and `/test-fusex`, and fusex changes
-`/etc/eos/fuse.sss.keytab`: run them only on a test instance.
+categories mount `eosxd` on `/eos`, `/test-fusex`, `/test-officeon` and
+`/test-officeoff`, and fusex changes `/etc/eos/fuse.sss.keytab`: run them only on
+a test instance.
 
 ## Run a suite in CI
 
