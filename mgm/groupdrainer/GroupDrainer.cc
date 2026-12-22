@@ -59,6 +59,16 @@ GroupDrainer::GroupDrain(ThreadAssistant& assistant) noexcept
       continue;
     }
 
+    // The converter is created late in the MGM boot, possibly after this thread
+    // sees the MGM as master. Wait for it before clearing mDoConfigUpdate,
+    // otherwise the drainer stays off until the next configuration change.
+    if (!gOFS->mConverterEngine) {
+      eos_info("msg=\"converter not created yet, group drainer waiting\" space=%s",
+               mSpaceName.c_str());
+      assistant.wait_for(std::chrono::seconds(5));
+      continue;
+    }
+
     bool expected_reconfiguration = true;
 
     if (mDoConfigUpdate.compare_exchange_strong(expected_reconfiguration, false,
