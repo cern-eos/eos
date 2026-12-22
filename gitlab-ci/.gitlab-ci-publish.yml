@@ -195,6 +195,25 @@ rpm_testing_artifacts:
   retry: 1
 
 
+# Emergency button on tags: publish the RPMs to tag/testing as soon as all of
+# them are built, without waiting for the tests. If the tests pass later,
+# rpm_testing_artifacts publishes the same files again.
+emergency_rpm_testing_publishing:
+  extends: rpm_testing_artifacts
+  needs:
+    - job: build_el8
+      artifacts: true
+    - job: build_el9
+      artifacts: true
+    - job: build_el10
+      artifacts: true
+    - job: build_el9_arm64
+      artifacts: true
+    - job: build_el10_arm64
+      artifacts: true
+  rules: !reference [.rules-tags-manual, rules]
+
+
 rpm_stable_artifacts:
   stage: publish
   script:
