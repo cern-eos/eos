@@ -16,6 +16,17 @@ Introduction
 
 This release is based on XRootD V5/6.
 
+``v5.5.9 Diopside``
+===================
+
+2026-12-22
+
+Bug
+----
+
+* [EOS-6761] - MGM: Crash at boot in the group drainer when loading the configuration takes close to 60 s
+
+
 ``v5.5.7 Diopside``
 ===================
 
