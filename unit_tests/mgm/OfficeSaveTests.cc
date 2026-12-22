@@ -358,14 +358,38 @@ TEST_F(OfficeSaveTest, LostRenameKeepsTheReplacedDocument)
   EXPECT_FALSE(save.BecomesBackup());
   EXPECT_EQ("doc.docx", save.Document());
   EXPECT_EQ(5, save.MaxVersions());
+  EXPECT_EQ(sCtime, save.CopyCtime());
   EXPECT_EQ("", save.VersionsToMove());
+}
+
+// Excel gives the new file a random name without extension
+TEST_F(OfficeSaveTest, LostRenameOfANewFileWithoutExtension)
+{
+  auto document = OpenDocument("book.xlsx");
+  auto content = mDir->AddFile("Cedd4100");
+  const auto save =
+      OfficeSave::ForRename(*mDir, *content, "book.xlsx", document.get(), mAttrs, true);
+  EXPECT_TRUE(save.KeepsTarget());
+  EXPECT_EQ("book.xlsx", save.Document());
+}
+
+// The rename to the backup wins over the replacement of an open .tmp file
+TEST_F(OfficeSaveTest, BackupOverAnOpenTmpFileIsNoLostRename)
+{
+  auto document = OpenDocument("doc.docx");
+  auto target = mDir->AddFile("bbbb.tmp");
+  mDir->AddFile("~$bbbb.tmp");
+  const auto save =
+      OfficeSave::ForRename(*mDir, *document, "bbbb.tmp", target.get(), mAttrs, true);
+  EXPECT_TRUE(save.BecomesBackup());
+  EXPECT_FALSE(save.KeepsTarget());
+  EXPECT_EQ("doc.docx", save.Document());
 }
 
 TEST_F(OfficeSaveTest, LostRenameNeedsAllConditions)
 {
   auto document = OpenDocument("doc.docx");
   auto content = mDir->AddFile("aaaa.tmp");
-  auto other = mDir->AddFile("new.docx");
   const auto keeps_target = [this](const eos::IFileMD& file, const eos::IFileMD* target,
                                    bool enabled) {
     return OfficeSave::ForRename(*mDir, file, "doc.docx", target, mAttrs, enabled)
@@ -374,8 +398,6 @@ TEST_F(OfficeSaveTest, LostRenameNeedsAllConditions)
   EXPECT_TRUE(keeps_target(*content, document.get(), true));
   EXPECT_FALSE(keeps_target(*content, document.get(), false));
   EXPECT_FALSE(keeps_target(*content, nullptr, true));
-  // The new file is no .tmp file
-  EXPECT_FALSE(keeps_target(*other, document.get(), true));
   mAttrs.erase(SYS_VERSIONING);
   EXPECT_FALSE(keeps_target(*content, document.get(), true));
   mAttrs[SYS_VERSIONING] = "5";
@@ -468,6 +490,22 @@ TEST_F(OfficeSaveTest, DeleteOfTheBackupKeepsIt)
   EXPECT_EQ(1, mAttrCalls);
 }
 
+// The versions of a deleted document do not come back with a leftover backup
+TEST_F(OfficeSaveTest, DeleteOfTheBackupOfADeletedDocumentDeletes)
+{
+  auto backup = AddBackup("bbbb.tmp", "doc.docx");
+  // The versions, the document or the lock file is enough to keep it
+  EXPECT_TRUE(Delete(*backup).KeepsFile());
+  mDir->Remove(EOS_COMMON_PATH_VERSION_FILE_PREFIX + std::string("doc.docx"));
+  EXPECT_FALSE(Delete(*backup).KeepsFile());
+
+  for (const std::string name : {"doc.docx", "~$doc.docx"}) {
+    mDir->AddFile(name);
+    EXPECT_TRUE(Delete(*backup).KeepsFile()) << name;
+    mDir->Remove(name);
+  }
+}
+
 TEST_F(OfficeSaveTest, DeleteOfAnUnmarkedFileReadsNoAttributes)
 {
   EXPECT_TRUE(Delete(*AddBackup("bbbb.tmp", "doc.docx")).KeepsFile());
@@ -518,7 +556,7 @@ TEST_F(OfficeSaveTest, MarkerOfAnotherNameOrDirectoryDoesNotCount)
 
 TEST_F(OfficeSaveTest, MalformedMarkerIsRefused)
 {
-  auto backup = mDir->AddFile("bbbb.tmp");
+  auto backup = AddBackup("bbbb.tmp", "doc.docx");
   backup->setAttribute(SYS_FUSEX_OFFICE_BACKUP, "1234/17/bbbb.tmp/doc.docx");
   EXPECT_TRUE(Delete(*backup).KeepsFile());
 

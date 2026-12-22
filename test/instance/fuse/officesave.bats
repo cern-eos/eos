@@ -308,6 +308,42 @@ versioning_unset() {
   eos attr rm sys.versioning $d
 }
 
+# The names in the version folder of a document that are folders themselves
+nested_version_folders() {
+  names_in "$d/.sys.v#.$1" | grep -F '.sys.v#.'
+}
+
+# lost_excel_rename [recycle]: Excel writes the new content to a random name
+# without extension. The rename of the document to its backup is lost.
+lost_excel_rename() {
+  new_dir 10 ${1-}
+  new_doc book.xlsx v0 v1
+  office_open $off book.xlsx
+  printf v2 > "$(in_mount $off)/Cedd4100"
+  mv -f "$(in_mount $off)/Cedd4100" "$(in_mount $off)/book.xlsx"
+  wait_until 60 holds $d/book.xlsx v2
+  wait_until 20 has_versions book.xlsx v0 v1
+}
+
+# interrupted_save: a save of doc.docx that stops after step 2: the document is
+# gone, its versions are still there
+interrupted_save() {
+  new_doc doc.docx v0 v1
+  office_open $off doc.docx
+  rename_to_backup $off doc.docx v2
+  wait_until 30 exists $d/v2bak.tmp
+  wait_until 30 gone $d/doc.docx
+  has_versions doc.docx v0
+}
+
+# draft_replaces_the_document: draft.docx (d1, version d0) has got the name
+# doc.docx. Its version is one of doc.docx, not hidden one level below.
+draft_replaces_the_document() {
+  wait_until 30 holds $d/doc.docx d1
+  wait_until 20 has_version doc.docx d0
+  none nested_version_folders doc.docx
+}
+
 # ------------------------------------------------------------------------------
 # The hack is on and its copy fails: the case of the ticket
 # ------------------------------------------------------------------------------
@@ -463,6 +499,73 @@ versioning_unset() {
   install_new $off doc.docx v2
   wait_until 60 saved doc.docx v2
   wait_until 20 has_versions doc.docx v0 v1
+}
+
+@test "hack off, Excel, the rename to the backup is lost: the replaced document is a version" {
+  lost_excel_rename
+}
+
+@test "hack off, Excel, the rename to the backup is lost, with a recycle bin: the replaced document is a version" {
+  lost_excel_rename recycle
+}
+
+# The copy of the hack is made by hand, with its name <ctime>.<fxid>: eosxd
+# timed out, but the MGM finished the copy
+@test "hack on, its copy is there and the rename to the backup is lost: one version" {
+  local copy
+  new_dir 10
+  new_doc doc.docx v0 v1
+  copy=$(printf '%s.%08x' "$(md_field $d/doc.docx ctime)" "$(md_field $d/doc.docx fid)")
+  root_eos file copy -f $d/doc.docx "$d/.sys.v#.doc.docx/$copy"
+  wait_until 30 has_versions doc.docx v0 v1
+  office_open $on doc.docx
+  write_new $on doc.docx v2
+  install_new $on doc.docx v2
+  wait_until 60 saved doc.docx v2
+  wait_until 20 has_versions doc.docx v0 v1
+}
+
+@test "hack off, another document gets the name after an interrupted save: its versions follow" {
+  new_dir 10
+  interrupted_save
+  new_doc draft.docx d0 d1
+  wait_until 30 test -e "$(in_mount $off)/draft.docx"
+  mv -f "$(in_mount $off)/draft.docx" "$(in_mount $off)/doc.docx"
+  draft_replaces_the_document
+}
+
+@test "hack off, a document of another directory gets the name after an interrupted save: its versions follow" {
+  local from
+  new_dir 10
+  new_doc draft.docx d0 d1
+  from=$(in_mount $off)
+  wait_until 30 test -e "$from/draft.docx"
+  new_dir 10
+  interrupted_save
+  mv -f "$from/draft.docx" "$(in_mount $off)/doc.docx"
+  draft_replaces_the_document
+}
+
+@test "hack off, a leftover backup of a deleted document: its delete brings no versions back" {
+  local f
+  new_dir 10
+  new_doc doc.docx v0 v1
+  office_open $off doc.docx
+  write_new $off doc.docx v2
+  rename_to_backup $off doc.docx v2
+  install_new $off doc.docx v2
+  wait_until 60 holds $d/doc.docx v2
+  # Office is gone without step 4. The user deletes everything.
+  f=$(in_mount $off)
+  rm -f "$f/~\$doc.docx" "$f/doc.docx"
+  wait_until 30 gone "$d/~\$doc.docx"
+  wait_until 30 gone $d/doc.docx
+  wait_until 30 gone "$d/.sys.v#.doc.docx"
+  rm -f "$f/v2bak.tmp"
+  wait_until 30 gone $d/v2bak.tmp
+  gone "$d/.sys.v#.doc.docx"
+  rmdir "$f"
+  wait_until 30 gone $d
 }
 
 # ------------------------------------------------------------------------------

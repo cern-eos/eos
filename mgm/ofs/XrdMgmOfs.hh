@@ -1362,15 +1362,16 @@ public:
   //----------------------------------------------------------------------------
   //! Make a file that a Microsoft Office save replaces a version of its
   //! document. The file moves, no data is copied. Done as root: the caller has
-  //! checked that the client may delete or replace the file.
+  //! checked that the client may delete the file, or rename files in its
+  //! directory if it replaces the document.
   //!
   //! @param fid id of the file, it stays in its directory until it is a version
   //! @param document name of the document in that directory. It is the file itself
   //!        or, for the backup of a save, the name that it had before.
   //! @param max_versions number of versions to keep, at least 1
-  //! @param copy_ctime ctime of the document before it became the backup, 0 if it
-  //!        is none. The eosxd option hack-ms-office-file-save names its copy of
-  //!        the document after it, this version replaces that copy.
+  //! @param copy_ctime ctime of the document when the save began, 0 if unknown.
+  //!        The eosxd option hack-ms-office-file-save names its copy of the
+  //!        document after it, this version replaces that copy.
   //! @param error error object
   //!
   //! @return SFS_OK if the file is a version, otherwise SFS_ERROR

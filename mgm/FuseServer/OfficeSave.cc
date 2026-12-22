@@ -279,9 +279,10 @@ OfficeSave::ForRename(eos::IContainerMD& dir, const eos::IFileMD& file,
     save.mBecomesBackup = IsBackupRename(old_name, new_name) && !HasHardLinks(file) &&
                           IsOpen(dir, old_name);
     // Office puts the new file in place, but the document is still there: the
-    // client lost the rename to the backup
-    save.mKeepsTarget = target && IsBackupRename(new_name, old_name) &&
-                        !HasHardLinks(*target) && IsOpen(dir, new_name);
+    // client lost the rename to the backup. The new file can have any name,
+    // Excel gives it no extension.
+    save.mKeepsTarget =
+        !save.mBecomesBackup && target && !HasHardLinks(*target) && IsOpen(dir, new_name);
   }
 
   if (save.mBecomesBackup) {
@@ -289,6 +290,10 @@ OfficeSave::ForRename(eos::IContainerMD& dir, const eos::IFileMD& file,
     save.mBackupName = new_name;
   } else if (save.mKeepsTarget) {
     save.mDocument = new_name;
+    // It was not renamed: the copy of the hack has its current ctime
+    eos::IFileMD::ctime_t ctime;
+    target->getCTime(ctime);
+    save.mCopyCtime = ctime.tv_sec;
   }
 
   if (HasVersions(dir, old_name)) {
@@ -349,6 +354,13 @@ OfficeSave::ForDelete(eos::IContainerMD& dir, const eos::IFileMD& file,
   const auto marker = GetMarker(dir, file);
 
   if (!marker) {
+    return save;
+  }
+
+  // A leftover of an old save: the document was deleted with its versions
+  // meanwhile, do not bring them back. During a save the lock file is there.
+  if (!dir.findFile(marker->mDocumentName) && !HasVersions(dir, marker->mDocumentName) &&
+      !IsOpen(dir, marker->mDocumentName)) {
     return save;
   }
 

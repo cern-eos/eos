@@ -74,7 +74,8 @@ public:
 
   //----------------------------------------------------------------------------
   //! Delete of a file. The marker counts also with the switch off: the versions
-  //! are with the document already.
+  //! are with the document already. It does not count if the document is gone
+  //! with its versions and is not open.
   //!
   //! @param dir directory of the file
   //! @param file file that is deleted
@@ -132,7 +133,7 @@ public:
   }
 
   //----------------------------------------------------------------------------
-  //! Delete: ctime of the document before it became the backup, see
+  //! Kept file: ctime of the document when the save began, see
   //! XrdMgmOfs::VersionBackup
   //----------------------------------------------------------------------------
   time_t

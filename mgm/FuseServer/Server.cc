@@ -60,6 +60,7 @@
 #include <google/protobuf/util/json_util.h>
 #include <string>
 #include <thread>
+#include <vector>
 
 USE_EOSMGMNAMESPACE
 
@@ -2145,6 +2146,73 @@ RemoveReplacedFile(const std::shared_ptr<eos::IContainerMD>& pcmd,
 }
 
 //------------------------------------------------------------------------------
+// Move the version directory of the file old_name in from to the one of the
+// file new_name in to. That one can exist without its file after an interrupted
+// Office save: with merge it gets the versions, a plain rename would put the
+// directory into it. The caller holds no MD locks.
+//------------------------------------------------------------------------------
+static void
+MoveVersionDirectory(const std::shared_ptr<eos::IContainerMD>& from,
+                     const std::string& old_name,
+                     const std::shared_ptr<eos::IContainerMD>& to,
+                     const std::string& new_name, bool merge,
+                     eos::common::VirtualIdentity& vid)
+{
+  const std::string old_vname = EOS_COMMON_PATH_VERSION_FILE_PREFIX + old_name;
+  const std::string new_vname = EOS_COMMON_PATH_VERSION_FILE_PREFIX + new_name;
+  const std::string old_vdir = gOFS->eosView->getUri(from.get()) + old_vname;
+  const std::string new_vdir = gOFS->eosView->getUri(to.get()) + new_vname;
+  XrdOucErrInfo error;
+
+  if (!merge || !to->findContainer(new_vname)) {
+    if (gOFS->_rename(old_vdir.c_str(), new_vdir.c_str(), error, vid, "", "", false,
+                      false, false)) {
+      eos_static_err("msg=\"failed to rename version directory\" oldpath='%s' "
+                     "newpath='%s'",
+                     old_vdir.c_str(), new_vdir.c_str());
+    }
+
+    return;
+  }
+
+  auto vcmd = from->findContainer(old_vname);
+
+  if (!vcmd) {
+    return;
+  }
+
+  std::vector<std::string> versions;
+
+  for (auto it = eos::FileMapIterator(vcmd); it.valid(); it.next()) {
+    versions.push_back(it.key());
+  }
+
+  eos_static_info("msg=\"merge version directories\" oldpath='%s' newpath='%s' "
+                  "versions=%lu",
+                  old_vdir.c_str(), new_vdir.c_str(), versions.size());
+  // The version directory can be of another user, the client has the right to
+  // rename the file
+  eos::common::VirtualIdentity rootvid = eos::common::VirtualIdentity::Root();
+
+  for (const auto& version : versions) {
+    const std::string old_path = old_vdir + "/" + version;
+    const std::string new_path = new_vdir + "/" + version;
+
+    if (gOFS->_rename(old_path.c_str(), new_path.c_str(), error, rootvid, "", "", false,
+                      false, false)) {
+      eos_static_err("msg=\"failed to move version\" oldpath='%s' newpath='%s'",
+                     old_path.c_str(), new_path.c_str());
+    }
+  }
+
+  // Fails if a version is left in it
+  if (gOFS->_remdir(old_vdir.c_str(), error, rootvid)) {
+    eos_static_err("msg=\"failed to remove merged version directory\" path='%s'",
+                   old_vdir.c_str());
+  }
+}
+
+//------------------------------------------------------------------------------
 // Server a meta-data SET operation
 //------------------------------------------------------------------------------
 int
@@ -2356,20 +2424,8 @@ Server::OpSetFile(const std::string& id,
           }
 
           if (!office.VersionsToMove().empty()) {
-            const std::string old_vdir =
-                eos::common::Path(
-                    (std::string(oPath.GetParentPath()) + "/" + office.VersionsToMove())
-                        .c_str())
-                    .GetVersionDirectory();
-            eos::common::Path nPath(gOFS->eosView->getUri(fmd.get()).c_str());
-            XrdOucErrInfo error;
-
-            if (gOFS->_rename(old_vdir.c_str(), nPath.GetVersionDirectory(), error, vid,
-                              "", "", false, false, false)) {
-              eos_err(
-                  "msg=\"failed to rename version directory\" oldpath='%s' newpath='%s'",
-                  old_vdir.c_str(), nPath.GetVersionDirectory());
-            }
+            MoveVersionDirectory(cpcmd, office.VersionsToMove(), pcmd, md.name(),
+                                 Client().OfficeVersions(), vid);
           }
         } else {
           if (fmd->getName() != md.name()) {
@@ -2404,7 +2460,7 @@ Server::OpSetFile(const std::string& id,
               XrdOucErrInfo error;
 
               if (gOFS->VersionBackup(ofmd->getId(), office.Document(),
-                                      office.MaxVersions(), 0, error)) {
+                                      office.MaxVersions(), office.CopyCtime(), error)) {
                 // Both files stay as they are
                 throw_mdexception(
                     error.getErrInfo() ? error.getErrInfo() : EIO,
@@ -2630,20 +2686,8 @@ Server::OpSetFile(const std::string& id,
             }
 
             if (!office.VersionsToMove().empty()) {
-              const std::string old_vdir =
-                  eos::common::Path(
-                      (std::string(oPath.GetParentPath()) + "/" + office.VersionsToMove())
-                          .c_str())
-                      .GetVersionDirectory();
-              eos::common::Path nPath(gOFS->eosView->getUri(fmd.get()).c_str());
-              XrdOucErrInfo error;
-
-              if (gOFS->_rename(old_vdir.c_str(), nPath.GetVersionDirectory(), error, vid,
-                                "", "", false, false, false)) {
-                eos_err("msg=\"failed to rename version directory\" oldpath='%s' "
-                        "newpath='%s'\n",
-                        old_vdir.c_str(), nPath.GetVersionDirectory());
-              }
+              MoveVersionDirectory(pcmd, office.VersionsToMove(), pcmd, md.name(),
+                                   Client().OfficeVersions(), vid);
             }
           }
         }

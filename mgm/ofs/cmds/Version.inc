@@ -284,7 +284,7 @@ XrdMgmOfs::Version(eos::common::FileId::fileid_t fid, XrdOucErrInfo& error,
  * @param document name of the document in the directory of the file
  * @param max_versions the maximum number of versions to keep, at least 1
  * @param copy_ctime ctime in the name of the copy that the eosxd option
- *        hack-ms-office-file-save makes of the same contents, 0 if there is none
+ *        hack-ms-office-file-save makes of the same contents, 0 if unknown
  * @param error object
  * @return SFS_OK if the file is a version otherwise SFS_ERROR
  *
